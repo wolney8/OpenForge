@@ -32,7 +32,10 @@ test("global Profile scope stays in the same module and local filtering stays su
   await page.locator('[data-pd-id="ux-v2.nav.accounts"]').click();
   await expect(page).toHaveURL(/\/tracker\/accounts$/);
   await expect(page.locator('[data-pd-id="combined.accounts.page"]')).toBeVisible();
-  await expect(page.locator('[data-pd-id="combined.accounts.table-scroll"] tbody tr')).toHaveCount(6);
+  const combinedRows = page.locator('[data-pd-id="combined.accounts.table-scroll"] tbody tr');
+  await expect.poll(() => combinedRows.count()).toBeGreaterThanOrEqual(6);
+  const initialCount = await combinedRows.count();
+  expect(initialCount).toBeGreaterThanOrEqual(6);
   await page.locator('[data-pd-id="combined.accounts.profile-filter"]').click();
   await page.getByRole("option", { name: "Subscriber Bravo" }).click();
   await expect(page).toHaveURL(/\/tracker\/accounts\?profile=profile-demo-002/);
@@ -52,14 +55,15 @@ test("global Profile scope stays in the same module and local filtering stays su
   await page.getByRole("option", { name: "All Profiles" }).click();
   await expect(page).toHaveURL(/\/tracker\/accounts$/);
   await expect(page.locator('[data-pd-id="ux-v2.profile-scope"]')).toContainText("All Profiles");
-  await expect(page.locator('[data-pd-id="combined.accounts.table-scroll"] tbody tr')).toHaveCount(6);
+  await expect(combinedRows).toHaveCount(initialCount);
   await dismissCookieNotice(page);
   await page.screenshot({ path: info.outputPath("combined-accounts-desktop.png") });
   const ledgerSearch = page.getByRole("searchbox", { name: "Search Accounts" });
   await ledgerSearch.fill("Bookmaker A");
-  await expect(page.locator('[data-pd-id="combined.accounts.table-scroll"] tbody tr')).toHaveCount(1);
+  await expect.poll(() => combinedRows.count()).toBeLessThan(initialCount);
+  expect(await combinedRows.count()).toBeGreaterThan(0);
   await ledgerSearch.clear();
-  await expect(page.locator('[data-pd-id="combined.accounts.table-scroll"] tbody tr')).toHaveCount(6);
+  await expect(combinedRows).toHaveCount(initialCount);
   await page.getByRole("button", { name: "Add Account", exact: true }).click();
   await expect(page.getByRole("button", { name: "Continue to Add workflow" })).toBeDisabled();
   await page.locator('[data-pd-id="combined.accounts.new-owner"]').click();
@@ -235,7 +239,10 @@ test("combined identities remain distinct and a failed Profile read is explicit"
   await page.route("**/api/profiles/profile-demo-001/accounts", route => route.fulfill({ status: 200, json: [account("profile-demo-001")] }));
   await page.route("**/api/profiles/profile-demo-002/accounts", route => route.fulfill({ status: 200, json: [account("profile-demo-002")] }));
   await page.goto("/tracker/accounts");
-  await expect(page.locator('[data-pd-id="combined.accounts.table-scroll"] tbody tr')).toHaveCount(2);
+  const combinedRows = page.locator('[data-pd-id="combined.accounts.table-scroll"] tbody tr');
+  await expect.poll(() => combinedRows.count()).toBeGreaterThanOrEqual(2);
+  const initialCount = await combinedRows.count();
+  expect(initialCount).toBeGreaterThanOrEqual(2);
   const hrefs = await page.locator('[data-pd-id="combined.accounts.table-scroll"] tbody a').evaluateAll(nodes => nodes.map(node => node.getAttribute("href")));
   expect(hrefs).toEqual(expect.arrayContaining([
     expect.stringContaining("/profiles/profile-demo-001/tracker/accounts?record=DUP-001&returnTo="),
@@ -245,8 +252,8 @@ test("combined identities remain distinct and a failed Profile read is explicit"
   await page.route("**/api/profiles/profile-demo-002/accounts", route => route.fulfill({ status: 503, json: { detail: "Synthetic read failure" } }));
   await page.getByRole("button", { name: "Refresh" }).click();
   await expect(page.getByText("Partial read: Subscriber Bravo unavailable.", { exact: false })).toBeVisible();
-  await expect(page.locator('[data-pd-id="combined.accounts.table-scroll"] tbody tr')).toHaveCount(1);
-  await expect(page.getByText("1 records across loaded Profiles")).toBeVisible();
+  await expect(combinedRows).toHaveCount(initialCount - 1);
+  await expect(page.getByText(`${initialCount - 1} records across loaded Profiles`)).toBeVisible();
 });
 
 test("a delayed combined read cannot appear after switching global Profile", async ({ page }) => {

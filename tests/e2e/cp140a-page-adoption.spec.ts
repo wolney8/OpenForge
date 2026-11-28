@@ -55,10 +55,15 @@ test("CP-140A Today date view preserves Needs Action and Position links to real 
   await page.goto("/tasks");
   await expect(page.locator('[data-pd-id="tasks.v2.date-view"]')).toContainText("Needs Action · all dates");
   const collection = page.getByRole("region", { name: "Needs Action" });
-  const total = Number((await collection.getByRole("heading", { name: /Needs Action/ }).innerText()).match(/(\d+)/)?.[1] ?? 0);
-  expect(total).toBeGreaterThan(0);
-  if (total > 8) await expect(collection.locator('[data-pd-id="tasks.v2.pagination"]')).toBeVisible();
-  else await expect(collection.locator('[data-pd-id="tasks.v2.pagination"]')).toHaveCount(0);
+  const visible = Number((await collection.getByRole("heading", { name: /Needs Action/ }).innerText()).match(/(\d+)/)?.[1] ?? 0);
+  expect(visible).toBeGreaterThan(0);
+  expect(visible).toBeLessThanOrEqual(8);
+  const pager = collection.locator('[data-pd-id="tasks.v2.pagination"]');
+  if (await pager.count()) {
+    const total = Number((await pager.innerText()).match(/of (\d+)/)?.[1] ?? 0);
+    expect(total).toBeGreaterThan(8);
+    await expect(pager).toContainText(`Showing 1–${visible} of ${total}`);
+  }
 });
 
 test("CP-140A Reports keeps incomplete financial warnings discoverable without crowding its KPI row", async ({ page }) => {

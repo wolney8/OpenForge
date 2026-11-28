@@ -10,6 +10,7 @@ const modulePath = "each-way-extra-places";
 async function seedDraft(page: Page, placedAt = "2026-08-24T12:00", ownerProfileId = profileId) {
   await page.addInitScript(() => localStorage.setItem("pd-required-storage-notice", "acknowledged"));
   await page.goto(authURL);
+  await page.request.put("/api/fund-manager/preferences/selected-range", { data: { selected_range_preset: "All Dates", selected_range_custom_start: null, selected_range_custom_end: null } });
   const id = `CP117-TYPED-${Date.now()}`;
   const response = await page.request.post(`/api/profiles/${ownerProfileId}/${modulePath}`, { data: {
     each_way_extra_place_id: id, placed_at: placedAt, runner: "Typed synthetic runner",
