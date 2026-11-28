@@ -25,5 +25,7 @@ describe("displayed ledger field capabilities", () => {
     expect(ledgerCellDecision("sportsbook-bets", "status", { result: "Pending" }, false).reason).toContain("recorded result");
     expect(ledgerCellDecision("sportsbook-bets", "offer_details", { status: "Prospecting", offer_type: "Profit Boost" }, false).reason).toContain("dependent inputs");
     expect(ledgerCellDecision("sportsbook-bets", "match_strategy", { status: "Prospecting", match_strategy: "Multilay" }, false).reason).toContain("coupled legs");
+    expect(ledgerCellDecision("accounts", "current_balance", {}, false)).toEqual({ interaction: "review", reason: "Balance changes require the Account balance observation and review controls." });
+    expect(ledgerCellDecision("accounts", "last_balance_update", {}, false).reason).toContain("balance observation");
   });
 });

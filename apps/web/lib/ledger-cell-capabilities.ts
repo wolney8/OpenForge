@@ -55,6 +55,15 @@ export function ledgerCellCapability(module: CombinedLedgerModule, column: strin
 /** Display type does not grant edit access. The native row gate supplies canInline. */
 export function ledgerCellDecision(module: CombinedLedgerModule, column: string, record: Record<string, unknown>, canInline: boolean): { interaction: "edit" | "review" | "protected"; reason: string } {
   const capability = ledgerCellCapability(module, column);
+  if (module === "accounts" && ["current_balance", "pending_withdrawal_amount", "last_balance_update", "counts_in_cash_total"].includes(column)) {
+    const reasons: Record<string, string> = {
+      current_balance: "Balance changes require the Account balance observation and review controls.",
+      pending_withdrawal_amount: "Pending withdrawals require the Account balance and withdrawal review controls.",
+      last_balance_update: "The balance update time is recorded with the Account balance observation; review its history before changing the balance.",
+      counts_in_cash_total: "Cash-total inclusion affects Account reporting and requires the Account financial review controls.",
+    };
+    return { interaction: "review", reason: reasons[column] };
+  }
   if (module === "sportsbook-bets" && column === "lay_status") return { interaction: "review", reason: routineLayEligibility(record).reason || "The recorded Lay fill is eligible for the compact Matched so far control." };
   if (module === "sportsbook-bets" && column === "back_bet_status") return { interaction: "review", reason: record.back_placement_confirmed === true ? "Back confirmation is recorded. Review its evidence or reversal in Placement." : "Independent Back confirmation is not recorded. Review actual Back stake and accepted odds in Placement." };
   if (module === "sportsbook-bets" && column === "status") return { interaction: "review", reason: String(record.result ?? "") === "Pending" ? "A recorded result is required before settlement. Review Status, Settles and Result in Finish / Review." : "Status uses the recorded result and governed settlement or correction workflow in Finish / Review." };

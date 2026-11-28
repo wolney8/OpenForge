@@ -32,7 +32,7 @@ test("isolated Account capability entry, correction, summary and reload", async 
   await citation.click();
   const cited = history.locator('[data-pd-id="accounts.capability.timeline"] li:focus');
   await expect(cited).toContainText("Synthetic Account access review");
-  await editor.getByRole("button", { name: "Close account editor" }).click();
+  await editor.getByRole("button", { name: /Close (Account Workbench|account editor)/ }).click();
   await page.reload();
   await page.getByRole("button", { name: /Edit Bookmaker A/ }).first().click();
   const reopened = page.getByRole("dialog", { name: "Edit account" });

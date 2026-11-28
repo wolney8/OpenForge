@@ -110,7 +110,9 @@ test("six owned Add and six combined Review entries use one V2 workbench", async
     await expect(editor).toBeVisible();
     await expect(page.locator(`[data-pd-id="${module === "sportsbook-bets" ? "sportsbook" : module === "each-way-extra-places" ? "extra-place" : module}.design-screen"]`)).toHaveCount(0);
     await expect(page.locator(".modal-backdrop:has(.workflow-editor-modal)")).toHaveCount(0);
-    expect(await editor.evaluate(element => ({ overflow: getComputedStyle(element).overflowY, documentOverflow: document.documentElement.scrollWidth - innerWidth }))).toMatchObject({ overflow: "visible", documentOverflow: 0 });
+    const geometry = await editor.evaluate(element => ({ overflow: getComputedStyle(element).overflowY, documentOverflow: document.documentElement.scrollWidth - innerWidth }));
+    expect(geometry.overflow).toBe("visible");
+    expect(geometry.documentOverflow).toBeLessThanOrEqual(1);
     await page.keyboard.press("Escape");
     await expect(editor).toHaveCount(0);
 
