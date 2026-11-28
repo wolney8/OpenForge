@@ -18657,6 +18657,26 @@ html[data-ux-shell="v2"] td[data-ledger-column]:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
+/* Sticky identity cells paint their own opaque surface over table outlines.
+   A cell-owned overlay keeps selection visible above that paint without
+   changing column geometry or the separate keyboard-focus outline. */
+html[data-ux-shell="v2"] .table-scroll td[data-ledger-selected="true"] {
+  position: relative;
+}
+@media (min-width: 701px) {
+  html[data-ux-shell="v2"] .table-scroll td:first-child[data-ledger-selected="true"] {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+  }
+}
+html[data-ux-shell="v2"] .table-scroll td[data-ledger-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--focus);
+  pointer-events: none;
+}
 
 /* A blocked edit is temporary cell feedback, separate from persistent row warnings. */
 html[data-ux-shell="v2"] .table-scroll td[data-ledger-review="true"],
@@ -18677,12 +18697,13 @@ html[data-ux-shell="v2"] .table-scroll td[data-ledger-review="true"],
   border-radius: var(--shape-medium);
   background: color-mix(in srgb, var(--warning) 8%, var(--surface-strong));
   color: var(--text);
-  box-shadow: var(--floating-nav-shadow);
+  box-shadow: none;
 }
 .ledger-cell-review-popover p { display: flex; align-items: flex-start; gap: 6px; margin: 0; overflow-wrap: anywhere; font-size: .875rem; line-height: 1.35; }
 .ledger-cell-review-popover p .material-symbols-outlined { flex: none; color: var(--warning); font-size: 18px; }
-.ledger-cell-review-popover .button-link { justify-self: start; min-height: 40px; padding: 5px 7px; }
-.ledger-cell-review-popover .button-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ledger-cell-review-popover button { justify-self: start; box-shadow: none; transform: none; }
+.ledger-cell-review-popover button:is(:hover, :active) { box-shadow: none; transform: none; }
+.ledger-cell-review-popover button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* The portal editor visually replaces the selected cell without changing its width. */
 html[data-ux-shell="v2"] .table-scroll td[data-ledger-editing="true"] > *,
 .lab-ledger-amendment td[data-ledger-editing="true"] > * { visibility: hidden; }

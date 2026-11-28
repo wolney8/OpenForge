@@ -2,7 +2,7 @@
 
 import { ModalBoundary } from "@/components/modal-boundary";
 
-import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useTransition } from "react";
+import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useTransition, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { apiBaseUrl } from "@/lib/api";
 import { ledgerColumnContracts, ledgerColumnWidths } from "@/lib/ledger-column-contracts";
@@ -10,6 +10,7 @@ import { AccountFinancialSummary, AccountReviewButton } from "@/components/accou
 import { AccountCapabilityHistory } from "@/components/account-capability-history";
 import { AccountProviderIdentity } from "@/components/account-provider-identity";
 import { designManagementClasses } from "@/components/design-management-presentation";
+import { DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchHeader, financialWorkbenchSurfaceClass } from "@/components/design-financial-workbench-layout";
 import { ProfileOpportunityQueue } from "@/components/profile-opportunity-queue";
 import { ConfirmationDialog } from "@/components/confirmation-dialog";
 import { FinancialValue, FinancialValueReplayRow } from "@/components/financial-value";
@@ -72,6 +73,13 @@ import {
 } from "@/lib/bookmaker-catalogue";
 
 const inlineCellFields = {"channel": {"key": "channel", "label": "Access channels"}} as const;
+
+function AccountEditorHost({ children, visualV2, onDismiss, returnFocusRef }: { children: ReactNode; visualV2: boolean; onDismiss: () => void; returnFocusRef: RefObject<HTMLElement | null> }) {
+  if (visualV2) return <>{children}</>;
+  return createPortal(<ModalBoundary onDismiss={onDismiss} returnFocusRef={returnFocusRef}>
+    <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onDismiss(); }}>{children}</div>
+  </ModalBoundary>, document.body);
+}
 const canEditAccessChannels = (record: { catalogue_id?: string | null; type?: string; signup_offer_status?: string } | null | undefined) => Boolean(record?.catalogue_id) && record?.type !== "Exchange" && record?.signup_offer_status !== "Yes";
 
 type AccountRecord = {
@@ -478,6 +486,8 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
   const [warningContext, setWarningContext] = useState<LedgerWarningTarget | null>(initialWarning ? ledgerWarningTarget("accounts", initialWarning) : null);
   const [workflowVisible, setWorkflowVisible] = useState(false);
   const editorReturnFocusRef = useRef<HTMLElement | null>(null);
+  const workbenchReturnRef = useRef<{ rowId: string | null; pageY: number; tableX: number } | null>(null);
+  const wasPageWorkbenchOpen = useRef(false);
   const cellEditor = useLedgerCellEditor();
   const inlineField = cellEditor.session ? inlineCellFields[cellEditor.session.column as keyof typeof inlineCellFields] : undefined;
   const [formState, setFormState] = useState<AccountFormState>(createBlankForm);
@@ -523,8 +533,8 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
     message: "Your unsaved changes will be lost.",
     title: "Discard changes?",
   });
-  useBodyScrollLock((workflowVisible && !cellEditor.active) || isFilterModalOpen);
-  useDialogFocusLifecycle(workflowVisible && !cellEditor.active, editorRef);
+  useBodyScrollLock((!visualV2 && workflowVisible && !cellEditor.active) || isFilterModalOpen);
+  useDialogFocusLifecycle(!visualV2 && workflowVisible && !cellEditor.active, editorRef);
   useDialogFocusLifecycle(isFilterModalOpen, filterDialogRef);
   const clearStatusMessage = useCallback(() => setStatusMessage(""), []);
 
@@ -949,6 +959,7 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
     const activeWarning = warningLabel ?? (initialRecordId === rowId ? initialWarning : undefined);
     setWarningContext(activeWarning ? ledgerWarningTarget("accounts", activeWarning) : null);
     editorReturnFocusRef.current = returnFocus ?? cell?.anchor ?? null;
+    if (visualV2 && !cell) workbenchReturnRef.current = { rowId, pageY: window.scrollY, tableX: document.querySelector<HTMLElement>('[data-pd-id="accounts.table-scroll"]')?.scrollLeft ?? 0 };
     if (cell) cellEditor.start(cell.column, cell.anchor); else cellEditor.close();
     setSelectedId(rowId);
     isCreatingDraftRef.current = false;
@@ -1015,6 +1026,7 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
       return;
     }
     setSelectedId(null);
+    if (visualV2) workbenchReturnRef.current = { rowId: null, pageY: window.scrollY, tableX: document.querySelector<HTMLElement>('[data-pd-id="accounts.table-scroll"]')?.scrollLeft ?? 0 };
     isCreatingDraftRef.current = true;
     setWorkflowVisible(true);
     const blankForm = createBlankForm();
@@ -1067,7 +1079,51 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
     setWorkflowVisible(false);
     setIsArchiveConfirmationOpen(false);
     setErrorMessage("");
+    if (visualV2 && typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("record")) {
+        url.searchParams.delete("record");
+        url.searchParams.delete("warning");
+        window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+      }
+    }
   }
+  const requestCloseEditor = useEffectEvent(closeEditor);
+
+  useEffect(() => {
+    if (!visualV2) return;
+    if (workflowVisible && !cellEditor.active) {
+      wasPageWorkbenchOpen.current = true;
+      const frame = requestAnimationFrame(() => editorRef.current?.focus({ preventScroll: true }));
+      return () => cancelAnimationFrame(frame);
+    }
+    if (!wasPageWorkbenchOpen.current) return;
+    wasPageWorkbenchOpen.current = false;
+    const frame = requestAnimationFrame(() => {
+      const saved = workbenchReturnRef.current;
+      if (!saved) return;
+      const table = document.querySelector<HTMLElement>('[data-pd-id="accounts.table-scroll"]');
+      if (table) table.scrollLeft = saved.tableX;
+      window.scrollTo({ top: saved.pageY, behavior: "instant" });
+      const prior = editorReturnFocusRef.current;
+      const matchingCell = [...document.querySelectorAll<HTMLElement>('td[data-ledger-row]')].find(cell => cell.dataset.ledgerRow === saved.rowId);
+      (prior?.isConnected ? prior : matchingCell ?? document.querySelector<HTMLElement>('[data-pd-id="accounts.toolbar.add-row"]'))?.focus({ preventScroll: true });
+      workbenchReturnRef.current = null;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [visualV2, workflowVisible, cellEditor.active]);
+
+  useEffect(() => {
+    if (!visualV2 || !workflowVisible || cellEditor.active) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.target instanceof Element && event.target.closest('[role="listbox"], [role="dialog"][aria-modal="true"]')) return;
+      event.preventDefault();
+      void requestCloseEditor();
+    };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [visualV2, workflowVisible, cellEditor.active]);
 
   async function handleSubmit(event?: React.FormEvent<HTMLFormElement>) {
     event?.preventDefault();
@@ -1278,7 +1334,7 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
   return (
     <section className="stack accounts-page-shell">
       <StatusToast message={statusMessage} onDismiss={clearStatusMessage} />
-      <section
+      {(!visualV2 || !workflowVisible || cellEditor.active) ? <section
         aria-busy={isInitialLoading}
         className={visualV2 ? "stack sportsbook-page-shell ledger-v2-page" : "content-panel stack sportsbook-page-shell"}
       >
@@ -1593,7 +1649,7 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
         </DesignLedgerScreen>
         {visualV2 ? quickViewPanel : null}
         {visualV2 ? opportunityQueue : null}
-      </section>
+      </section> : null}
 
       {isFilterModalOpen && typeof document !== "undefined"
         ? createPortal(
@@ -1662,13 +1718,9 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
         <button className={labStyles.secondaryButton} type="submit">Apply access channels</button>
       </LedgerFloatingCellEditor> : null}
       {workflowVisible && !cellEditor.active && typeof document !== "undefined"
-        ? createPortal(
-            <ModalBoundary onDismiss={() => void closeEditor()} returnFocusRef={editorReturnFocusRef}>
-            <div className="modal-backdrop" onMouseDown={(event) => {
-              if (event.target === event.currentTarget) void closeEditor();
-            }}>
-      <section aria-label={selectedId ? "Edit account" : "Create account"} aria-modal="true" className={`content-panel stack workflow-editor-panel modal-panel workflow-editor-modal accounts-editor-modal${visualV2 ? ` ${designManagementClasses.management}` : ""}`} onMouseDown={(event) => event.stopPropagation()} ref={editorRef} role="dialog" tabIndex={-1}>
-        <div className="workflow-panel-header">
+        ? <AccountEditorHost visualV2={visualV2} onDismiss={() => void closeEditor()} returnFocusRef={editorReturnFocusRef}>
+      <section aria-label={selectedId ? "Edit account" : "Create account"} aria-modal={visualV2 ? undefined : "true"} className={visualV2 ? `${financialWorkbenchSurfaceClass} ${labStyles.entry} account-v2-workbench` : `content-panel stack workflow-editor-panel modal-panel workflow-editor-modal accounts-editor-modal ${designManagementClasses.management}`} data-pd-id={visualV2 ? "accounts.editor.workbench-surface" : "accounts.editor.dialog"} onMouseDown={(event) => event.stopPropagation()} ref={editorRef} role="dialog" tabIndex={-1}>
+        {visualV2 ? <DesignFinancialWorkbenchHeader eyebrow="Account Workbench" title={selectedId ? formState.account || "Account" : "New Account"} context={`${profileName || "Profile"} · ${selectedId ? "Edit Account" : "Add Account"}`} closeLabel="Close Account Workbench" onClose={() => void closeEditor()} /> : <div className="workflow-panel-header">
           <div className="stack">
             <span className="eyebrow">{selectedId ? "Edit account" : "Create account"}</span>
             {selectedId ? <AccountProviderIdentity fallbackName={formState.account} provider={selectedProvider} /> : <strong>New account row</strong>}
@@ -1683,14 +1735,16 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
           >
             <span aria-hidden="true" className="material-symbols-outlined">close</span>
           </button>
-        </div>
-          <div className="workflow-editor-body">
-            <nav aria-label="Account editor sections" className="analytics-tab-list account-editor-section-nav" data-pd-id="accounts.editor.sections">
-              {[['account-overview','Overview'],['account-access-title','Access'],['account-balances','Balances'],['account-commission','Commission'],['account-history-notes','History / Notes']].filter(([id]) => id !== 'account-commission' || resolvedAccountType === 'Exchange').map(([id,label]) => <button className="analytics-tab" key={id} onClick={() => document.getElementById(id)?.scrollIntoView({ block:'start', behavior:'smooth' })} type="button">{label}</button>)}
+        </div>}
+          <div className={visualV2 ? "account-v2-workbench-body" : "workflow-editor-body"}>
+            <nav aria-label="Account editor sections" className={visualV2 ? labStyles.stepper : "analytics-tab-list account-editor-section-nav"} data-pd-id="accounts.editor.sections">
+              {[['account-overview','Overview'],['account-access-title','Access'],['account-balances','Balances'],['account-commission','Commission'],['account-history-notes','History / Notes']].filter(([id]) => id !== 'account-commission' || resolvedAccountType === 'Exchange').map(([id,label], index) => <button className={visualV2 ? undefined : "analytics-tab"} key={id} onClick={() => document.getElementById(id)?.scrollIntoView({ block:'start', behavior:'smooth' })} type="button">{visualV2 ? <span aria-hidden="true">{index + 1}</span> : null}{label}</button>)}
             </nav>
-            {selectedRow ? (
+            {!visualV2 && selectedRow ? (
               <><AccountFinancialSummary account={selectedRow} /><AccountReviewButton profileId={profileId} accounts={[selectedRow]} accountId={selectedRow.account_id} accountName={selectedRow.account} /></>
             ) : null}
+            <DesignFinancialWorkbenchColumns dataPdId="accounts.editor.columns" enabled={visualV2}>
+            <div className={visualV2 ? labStyles.entryFields : undefined}>
             <form className="form-grid" id="profile-account-editor-form" onSubmit={(event) => void handleSubmit(event)}>
           {visualV2 && warningContext && selectedId ? <LedgerWarningContextNotice key={`${profileId}:${selectedId}:${warningContext.label}`} field={warningContext.field} instruction={warningContext.instruction} label={warningContext.label} /> : null}
           <span aria-hidden="true" className="account-editor-section-anchor" id="account-overview" />
@@ -2016,10 +2070,13 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
           </section>
               {errorMessage ? <p className="field-span-2 error-text" role="alert">{errorMessage}</p> : null}
             </form>
+            </div>
+            {visualV2 ? <aside className={labStyles.calcSummary} data-pd-id="accounts.editor.summary"><h3>Account context</h3><p>{profileName || "Current Profile"}</p>{selectedRow ? <><AccountFinancialSummary account={selectedRow} /><AccountReviewButton profileId={profileId} accounts={[selectedRow]} accountId={selectedRow.account_id} accountName={selectedRow.account} /></> : <p>Select an Account and record its known access and balance evidence.</p>}</aside> : null}
+            </DesignFinancialWorkbenchColumns>
           </div>
-              <div className="workflow-editor-footer" data-pd-id="accounts.editor.footer">
+              <div className={visualV2 ? labStyles.entryFooter : "workflow-editor-footer"} data-pd-id="accounts.editor.footer">
                 <div className="workflow-editor-footer-primary">
-                <button className="modal-primary-button" disabled={isPending || isSaving || isArchiving || Boolean(accountMoneyError(formState.current_balance)) || Boolean(accountMoneyError(formState.pending_withdrawal_amount))} form="profile-account-editor-form" type="submit">
+                <button className={visualV2 ? labStyles.primaryButton : "modal-primary-button"} disabled={isPending || isSaving || isArchiving || Boolean(accountMoneyError(formState.current_balance)) || Boolean(accountMoneyError(formState.pending_withdrawal_amount))} form="profile-account-editor-form" type="submit">
                   {isSaving ? <span aria-hidden="true" className="button-spinner" /> : null}
                   <span>{isSaving ? "Saving" : selectedId ? "Save" : "Create"}</span>
                 </button>
@@ -2029,15 +2086,12 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
                     <span>Remove from Profile</span>
                   </button>
                 ) : null}
-                <button className="review-chip" disabled={isPending || isSaving || isArchiving} onClick={handleResetForm} type="button">Revert</button>
-                <button className="review-chip" disabled={isPending || isSaving || isArchiving} onClick={() => void closeEditor()} type="button">Cancel</button>
+                <button className={visualV2 ? labStyles.secondaryButton : "review-chip"} disabled={isPending || isSaving || isArchiving} onClick={handleResetForm} type="button">Revert</button>
+                <button className={visualV2 ? labStyles.secondaryButton : "review-chip"} disabled={isPending || isSaving || isArchiving} onClick={() => void closeEditor()} type="button">Cancel</button>
                 </div>
               </div>
       </section>
-            </div>
-            </ModalBoundary>,
-            document.body,
-          )
+            </AccountEditorHost>
         : null}
       <ConfirmationDialog
         busy={isArchiving}

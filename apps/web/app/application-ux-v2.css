@@ -372,6 +372,35 @@ html[data-ux-shell="v2"] .workflow-editor-footer {
   backdrop-filter: none;
   border-radius: 0;
 }
+
+/* Account Workbench uses the approved page-flow editor composition. The
+   legacy Account modal remains isolated under the flag-OFF path. */
+html[data-ux-shell="v2"] .account-v2-workbench {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  padding: 0;
+  background: transparent;
+}
+html[data-ux-shell="v2"] .account-v2-workbench-body,
+html[data-ux-shell="v2"] .account-v2-workbench [data-pd-id="accounts.editor.columns"] { min-width: 0; }
+html[data-ux-shell="v2"] .account-v2-workbench .form-grid { min-width: 0; padding: 0; }
+html[data-ux-shell="v2"] .account-v2-workbench .account-editor-section { min-width: 0; }
+html[data-ux-shell="v2"] .account-v2-workbench .account-editor-section,
+html[data-ux-shell="v2"] .account-v2-workbench .account-editor-section-anchor { scroll-margin-top: 20px; }
+html[data-ux-shell="v2"] .account-v2-workbench [data-pd-id="accounts.editor.summary"] { position: sticky; top: 16px; min-width: 0; }
+html[data-ux-shell="v2"] .account-v2-workbench [data-pd-id="accounts.editor.footer"] .workflow-editor-footer-primary {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+}
+@media (max-width: 850px) {
+  html[data-ux-shell="v2"] .account-v2-workbench [data-pd-id="accounts.editor.summary"] { position: static; }
+}
 html[data-ux-shell="v2"] .ledger-editor-tab-button {
   min-height: 3rem;
   padding: .5rem .65rem;

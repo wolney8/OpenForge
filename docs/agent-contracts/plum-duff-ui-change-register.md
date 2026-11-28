@@ -1,5 +1,18 @@
 # Plum Duff UI Change Register
 
+## 28 November Accounts and twelve-ledger correction — #118/#116
+
+The owner rejects remaining legacy editor and protected-cell presentation. The approved connected Lab and shared V2 Workbench patterns govern presentation; native ledger commands, Account capability authority and flag-OFF rollback retain their existing meaning. The separately committed Account activation record `d9620c531214c6059e0acbe2091fb2803aa2474f` is integrated into this branch before these changes. Owner acceptance remains separate.
+
+| ID | Area and requested outcome | Approved equivalent / boundary | Status |
+| --- | --- | --- | --- |
+| PD-FIX-683 | Accounts V2 Add, populated Edit, row/toolbar Open, protected review, warning correction and combined handoff use the shared Workbench presentation, with Overview, Access, Balances, Commission and History / Notes including capability review. Check all six ledgers in owned and combined scope for equivalent legacy entry gaps. | Connected Lab/shared V2 workbench composition with native Account commands and each ledger's domain stages; old modal only under flag OFF. | IN PROGRESS |
+| PD-FIX-684 | First Account ID and every selected/read-only/sticky grid cell retain the approved active-cell outline and selected-row treatment through scroll, resize and reorder in twelve contexts. | Shared `LedgerTableScroll` selected-cell state and Lab grid focus/selection tokens. | IN PROGRESS |
+| PD-FIX-685 | Replace `LedgerCellReviewPopover` legacy pill, shadow and glow with flat Lab controls and specific restriction copy; preserve Escape, focus return and deliberate native review. | Shared Lab warning/action surfaces and protected-cell contract. | IN PROGRESS |
+| PD-FIX-686 | Read-only exact Account identity, workbook/source and dependency reconciliation; prepare a private per-ID remediation proposal, with no owner mutation. | #116, CP-023/PD-FIX-256, accepted workbook/import/restore audit evidence and current Account/capability history. | IN PROGRESS — cleanup requires separate approval |
+
+Synthetic authenticated browser, theme/viewport, twelve-context entry and rollback evidence is required before any UI item is marked complete. Do not infer owner acceptance from a component import or a passing table test.
+
 **Current CP-117 Sportsbook acceptance, 2026-11-18:** Owner Design and Interaction Acceptance are **REJECTED**. PD-FIX-601/605 below record historical synthetic evidence and are reopened by PD-FIX-606–613 at the end of this register. The current correction measures matching common shell/rail/card geometry, while required production-only Offer, Matching, Placement, protected record and footer content still needs the grouped Lab amendment decision in `plum-duff-ledger-modal-parity-contract.md`. No old pass count is owner approval.
 
 ## CP-117 rejected Sportsbook composition correction — 2026-11-17 / #118
