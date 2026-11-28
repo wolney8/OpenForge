@@ -64,6 +64,8 @@ test("V2 Account Add and Edit replace the ledger with one page-flow workbench", 
   await page.locator('[data-pd-id="accounts.toolbar.open-selected"]').click();
   await expect(workbench).toBeVisible();
   await expect(workbench).toContainText("Account context");
+  await mkdir("data/private/evidence/cp117-fix683-685", { recursive: true });
+  await page.screenshot({ path: "data/private/evidence/cp117-fix683-685/accounts-populated-edit-default.png", fullPage: true });
   await workbench.getByRole("button", { name: "Cancel" }).click();
 });
 

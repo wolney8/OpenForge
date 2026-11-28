@@ -13,6 +13,9 @@ const owned = [
   ["cash-adjustments", "cash-adjustments"],
 ] as const;
 
+const workbenchId = (route: string, prefix: string) => route === "accounts" || route === "sportsbook-bets"
+  ? `${prefix}.editor.workbench-surface` : `${prefix}.editor.dialog`;
+
 for (const [route, prefix] of owned) {
   test(`${route} selects a row before opening its one governed workbench`, async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("pd-required-storage-notice", "acknowledged"));
@@ -28,10 +31,8 @@ for (const [route, prefix] of owned) {
     await expect(opener).toBeEnabled();
     await expect(page.locator('[data-pd-id="ledger.floating-editor"]')).toHaveCount(0);
     await opener.click();
-    if (route === "sportsbook-bets") {
-      await expect(page.locator('[data-pd-id="sportsbook.editor.workbench-surface"]')).toHaveCount(1);
-      await expect(page.locator('[role="dialog"][aria-modal="true"]')).toHaveCount(0);
-    } else await expect(page.locator('[role="dialog"][aria-modal="true"]')).toHaveCount(1);
+    await expect(page.locator(`[data-pd-id="${workbenchId(route, prefix)}"]`)).toHaveCount(1);
+    await expect(page.locator('[role="dialog"][aria-modal="true"]')).toHaveCount(0);
   });
 }
 
@@ -93,7 +94,7 @@ test("placed Extra Place opens its governed settlement review stage", async ({ p
   await expect(page.locator('[data-pd-id="ledger-editor.tab.settlement"]')).toHaveAttribute("aria-selected", "true");
 });
 
-for (const [route] of owned) {
+for (const [route, prefix] of owned) {
   test(`${route} combined selection opens one Profile-owned workbench`, async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("pd-required-storage-notice", "acknowledged"));
     await page.goto(authURL);
@@ -108,10 +109,8 @@ for (const [route] of owned) {
     await expect(page.locator('[role="dialog"][aria-modal="true"]')).toHaveCount(0);
     await opener.click();
     await expect(page).toHaveURL(/\/profiles\/[^/]+\/tracker\//);
-    if (route === "sportsbook-bets") {
-      await expect(page.locator('[data-pd-id="sportsbook.editor.workbench-surface"]')).toHaveCount(1);
-      await expect(page.locator('[role="dialog"][aria-modal="true"]')).toHaveCount(0);
-    } else await expect(page.locator('[role="dialog"][aria-modal="true"]')).toHaveCount(1);
+    await expect(page.locator(`[data-pd-id="${workbenchId(route, prefix)}"]`)).toHaveCount(1);
+    await expect(page.locator('[role="dialog"][aria-modal="true"]')).toHaveCount(0);
   });
 }
 
@@ -129,7 +128,8 @@ for (const [route, prefix] of owned.filter(([route]) => route !== "sportsbook-be
     await expect(notice).toBeVisible();
     await expect(page.locator('[role="dialog"][aria-modal="true"]')).toHaveCount(0);
     await notice.getByRole("button", { name: "Open record for review" }).click();
-    await expect(page.locator('[role="dialog"][aria-modal="true"]')).toHaveCount(1);
+    await expect(page.locator(`[data-pd-id="${workbenchId(route, prefix)}"]`)).toHaveCount(1);
+    await expect(page.locator('[role="dialog"][aria-modal="true"]')).toHaveCount(0);
   });
 }
 
