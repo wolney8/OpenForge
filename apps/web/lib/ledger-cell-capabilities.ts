@@ -75,6 +75,14 @@ export function ledgerCellDecision(module: CombinedLedgerModule, column: string,
   if (["Settled", "Void", "Cancelled", "Free Bet Awarded"].includes(status)) return { interaction: "review", reason: `${status} records require their governed correction or review workflow.` };
   if (module === "sportsbook-bets" && ["bookmaker", "date_settled", "offer_details", "match_strategy"].includes(column) && !sportsbookPlanningFieldEditable(record)) return { interaction: "review", reason: "A recorded Back or Lay placement, or a protected status, requires the populated Sportsbook review workflow before this input can change." };
   if (module === "each-way-extra-places" && ["date", "bookmaker", "stake"].includes(column) && status !== "Prospecting") return { interaction: "review", reason: "Placement and financial evidence require the populated Extra Place review workflow." };
+  if (capability.authority === "financial-workflow") {
+    const ledgerName: Record<CombinedLedgerModule, string> = {
+      accounts: "Account", "sportsbook-bets": "Sportsbook", "free-bets": "Free Bet",
+      "casino-offers": "Casino", "each-way-extra-places": "Extra Place", "cash-adjustments": "Cash Adjustment",
+    };
+    const fieldName = ledgerColumnContracts[module].find(field => field.key === column)?.label ?? column;
+    return { interaction: "review", reason: `Review ${fieldName} in the owning ${ledgerName[module]} editor. Its recorded evidence and native validation determine whether this change can be saved.` };
+  }
   return { interaction: "review", reason: ledgerCellReviewReason(capability) };
 }
 
