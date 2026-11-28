@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
   expect(selectedRange.ok()).toBeTruthy();
 });
 
-test("Sportsbook Workbench omits every Tracked Tasks banner state and restores the ledger banner", async ({ page }) => {
+test("Sportsbook ledger and Workbench omit every Tracked Tasks banner state", async ({ page }) => {
   test.setTimeout(90_000);
   await page.route("**/fund-manager/tasks/annotations", async route => {
     if (route.request().method() === "GET") await route.fulfill({ status: 503, contentType: "application/json", body: '{"detail":"synthetic read failure"}' });
@@ -24,7 +24,7 @@ test("Sportsbook Workbench omits every Tracked Tasks banner state and restores t
   });
   await page.goto(owned);
   await expect(page.locator(".ledger-loading-overlay")).toHaveCount(0, { timeout: 45_000 });
-  await expect(page.getByText("Tracked Tasks could not be loaded.", { exact: false })).toBeVisible();
+  await expect(page.getByText("Tracked Tasks could not be loaded.", { exact: false })).toHaveCount(0);
   await page.locator('[data-pd-id="sportsbook.toolbar.add-row"]').click();
   const workbench = page.locator('[data-pd-id="sportsbook.editor.workbench-surface"]');
   await expect(workbench).toBeVisible();
@@ -36,14 +36,14 @@ test("Sportsbook Workbench omits every Tracked Tasks banner state and restores t
   }
   await workbench.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(workbench).toHaveCount(0);
-  await expect(page.getByText("Tracked Tasks could not be loaded.", { exact: false })).toBeVisible();
+  await expect(page.getByText("Tracked Tasks could not be loaded.", { exact: false })).toHaveCount(0);
   for (const source of ["task", "report-explorer"]) {
     await page.goto(`${owned}?record=SB-SEED-001&source=${source}`);
     await expect(workbench).toBeVisible();
     await expect(page.locator('[data-pd-id^="v2.active-task"]')).toHaveCount(0);
     await page.locator('[data-pd-id="ux-v2.breadcrumbs"] a', { hasText: "Sportsbook Bets" }).click();
     await expect(workbench).toHaveCount(0);
-    await expect(page.getByText("Tracked Tasks could not be loaded.", { exact: false })).toBeVisible();
+    await expect(page.getByText("Tracked Tasks could not be loaded.", { exact: false })).toHaveCount(0);
   }
   await page.goto(`/tracker/sportsbook-bets?profile=${profile}`);
   const combinedRow = page.locator('[data-pd-id="combined.sportsbook-bets.table-scroll"] tbody tr').first();

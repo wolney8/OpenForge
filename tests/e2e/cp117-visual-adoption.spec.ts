@@ -683,10 +683,8 @@ test("Sportsbook, Free Bet and Casino native editors use their approved Lab fiel
         expect(await stage.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
       }
       await expect(surface.locator(editor.id === "sportsbook" ? '[data-pd-id="bet-workbench.stages"]' : '[data-pd-id="ledger-editor.tabs"]')).toBeVisible();
-      if (editor.id === "sportsbook") {
-        await expect(surface.locator(".workflow-editor-body")).toHaveCSS("overflow-y", "visible");
-        await surface.locator(".workflow-editor-footer").scrollIntoViewIfNeeded();
-      }
+      if (editor.id === "sportsbook") await expect(surface.locator(".workflow-editor-body")).toHaveCSS("overflow-y", "visible");
+      await surface.locator(".workflow-editor-footer").scrollIntoViewIfNeeded();
       await expect(surface.locator(".workflow-editor-footer")).toBeInViewport();
       const bounds = await surface.boundingBox();
       expect(bounds).toBeTruthy();

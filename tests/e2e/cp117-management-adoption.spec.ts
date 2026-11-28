@@ -88,7 +88,7 @@ test("onboarding keeps Lab field geometry and existing setup choices", async ({ 
   await expect(page.getByText("Complete the Profile identity and fee percentages.")).toBeVisible();
 });
 
-test("Accounts keeps its native Add dialog and governed fields", async ({ page }) => {
+test("Account Workbench keeps the governed Add fields", async ({ page }) => {
   await page.goto(`${profile}/tracker/accounts`);
   await expect(page.locator('[data-pd-id="accounts.design-screen"]')).toBeVisible({ timeout: 45_000 });
   await page.locator('[data-pd-id="accounts.toolbar.add-row"]').click();
