@@ -479,7 +479,7 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
   const [warningContext, setWarningContext] = useState<LedgerWarningTarget | null>(initialWarning ? ledgerWarningTarget("accounts", initialWarning) : null);
   const [workflowVisible, setWorkflowVisible] = useState(false);
   const editorReturnFocusRef = useRef<HTMLElement | null>(null);
-  const workbenchReturnRef = useRef<{ rowId: string | null; pageY: number; tableX: number } | null>(null);
+  const workbenchReturnRef = useRef<{ rowId: string | null; pageY: number; tableX: number; focusLabel?: string } | null>(null);
   const wasPageWorkbenchOpen = useRef(false);
   const cellEditor = useLedgerCellEditor();
   const inlineField = cellEditor.session ? inlineCellFields[cellEditor.session.column as keyof typeof inlineCellFields] : undefined;
@@ -951,8 +951,8 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
     }
     const activeWarning = warningLabel ?? (initialRecordId === rowId ? initialWarning : undefined);
     setWarningContext(activeWarning ? ledgerWarningTarget("accounts", activeWarning) : null);
-    editorReturnFocusRef.current = returnFocus ?? cell?.anchor ?? null;
-    if (visualV2 && !cell) workbenchReturnRef.current = { rowId, pageY: window.scrollY, tableX: document.querySelector<HTMLElement>('[data-pd-id="accounts.table-scroll"]')?.scrollLeft ?? 0 };
+    editorReturnFocusRef.current = returnFocus ?? cell?.anchor ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    if (visualV2 && !cell) workbenchReturnRef.current = { rowId, pageY: window.scrollY, tableX: document.querySelector<HTMLElement>('[data-pd-id="accounts.table-scroll"]')?.scrollLeft ?? 0, focusLabel: editorReturnFocusRef.current?.getAttribute("aria-label") ?? undefined };
     if (cell) cellEditor.start(cell.column, cell.anchor); else cellEditor.close();
     setSelectedId(rowId);
     isCreatingDraftRef.current = false;
@@ -1099,7 +1099,8 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
       window.scrollTo({ top: saved.pageY, behavior: "instant" });
       const prior = editorReturnFocusRef.current;
       const matchingCell = [...document.querySelectorAll<HTMLElement>('td[data-ledger-row]')].find(cell => cell.dataset.ledgerRow === saved.rowId);
-      (prior?.isConnected ? prior : matchingCell ?? document.querySelector<HTMLElement>('[data-pd-id="accounts.toolbar.add-row"]'))?.focus({ preventScroll: true });
+      const matchingAction = saved.focusLabel ? [...(matchingCell?.closest("tr")?.querySelectorAll<HTMLElement>("button[aria-label]") ?? [])].find(button => button.getAttribute("aria-label") === saved.focusLabel) : null;
+      (prior?.isConnected ? prior : matchingAction ?? matchingCell ?? document.querySelector<HTMLElement>('[data-pd-id="accounts.toolbar.add-row"]'))?.focus({ preventScroll: true });
       workbenchReturnRef.current = null;
     });
     return () => cancelAnimationFrame(frame);
