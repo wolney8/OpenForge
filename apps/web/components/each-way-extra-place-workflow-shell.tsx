@@ -40,7 +40,9 @@ import { displayedExtraPlaceIssueReasons, extraPlaceHasIssue, extraPlaceIssueRea
 import { LedgerFloatingCellEditor, useLedgerCellEditor, type LedgerCellSession } from "@/components/ledger-floating-cell-editor";
 import { DesignRunnerRaceCellFields } from "@/components/design-runner-race-cell-fields";
 import { designFloatingCellInputClass } from "@/components/design-lab-floating-cell-editor";
-import { ModalBoundary } from "@/components/modal-boundary";
+import { LedgerWorkbenchHost } from "@/components/ledger-workbench-host";
+import { DesignFinancialWorkbenchAside, DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchHeader, financialWorkbenchFooterClass, financialWorkbenchHeaderClass, financialWorkbenchSurfaceClass } from "@/components/design-financial-workbench-layout";
+import labStyles from "@/components/design-lab-connected.module.css";
 import { QuickSelectRail, type QuickSelectChoice } from "@/components/quick-select-rail";
 import {
   LedgerEditorTabPanel,
@@ -368,9 +370,9 @@ export function EachWayExtraPlaceWorkflowShell({
   const { catalogue: bookmakerCatalogue, providerIdsByName } = useBookmakerCatalogue(profileId);
   const [guidedAccessMode] = useProfileGuidedAccessMode(profileId);
   const cellEditor = useLedgerCellEditor();
-  const isAnyDialogOpen = (open && !cellEditor.active) || isFilterModalOpen || Boolean(deleteTarget);
+  const isAnyDialogOpen = (!visualV2 && open && !cellEditor.active) || isFilterModalOpen || Boolean(deleteTarget);
   useBodyScrollLock(isAnyDialogOpen);
-  useDialogFocusLifecycle(open && !cellEditor.active, editorRef);
+  useDialogFocusLifecycle(!visualV2 && open && !cellEditor.active, editorRef);
   const filterDialogRef = useRef<HTMLElement>(null);
   useDialogFocusLifecycle(isFilterModalOpen, filterDialogRef);
   const isDirty = useMemo(
@@ -1115,6 +1117,7 @@ export function EachWayExtraPlaceWorkflowShell({
       className={`${visualV2 ? "stack ledger-v2-page" : "content-panel stack"} extra-place-ledger extra-place-theme-${tableTheme}`}
       data-pd-id="extra-place.ledger"
     >
+      {(!visualV2 || !open || cellEditor.active) ? <>
       {visualV2 ? <DesignPageHead><div><h1>Extra Place</h1></div><div className={designPageHeadClasses.actions}><TrackerRangeCard activePreset={activeDatePreset} isReady={Boolean(trackerSettings)} isSaving={savingRange} onPresetChange={(preset) => void updateTrackerRange(preset)} rangeContext={rangeContext} rangeDetail={rangeDetail} visualV2 /></div></DesignPageHead> : <div className="tracker-toolbar"><div className="stack"><span className="eyebrow">Horse racing</span><h1>Extra Places</h1></div></div>}
       {!visualV2 ? quickViewPanel : null}
       <DesignLedgerScreen actions={visualV2 ? <div className={designLedgerClasses.actionRow}><DesignLedgerToolbarAction dataPdId="extra-place.toolbar.open-selected" disabled={!paginatedRows.some(row => row.each_way_extra_place_id === selectedGridRowId)} onClick={() => { const row = paginatedRows.find(item => item.each_way_extra_place_id === selectedGridRowId); if (row) openRow(row); }}>Open Extra Place Workbench</DesignLedgerToolbarAction><DesignLedgerPrimaryAction dataPdId="extra-place.toolbar.add-row" onClick={openNew}>Add Extra Place</DesignLedgerPrimaryAction></div> : null} dataPdId="extra-place.design-screen" description={`${pageableRows.length} of ${tableRows.length} rows · ${activeTableControlCount ? `${activeTableControlCount} active table controls` : query.trim() ? "Search active" : "No filters"} · Current Profile`} enabled={visualV2} title="Extra Place">
@@ -1312,22 +1315,18 @@ export function EachWayExtraPlaceWorkflowShell({
       /> : null}
       </DesignLedgerScreen>
       {visualV2 ? quickViewPanel : null}
+      </> : null}
       {open && cellEditor.session ? <LedgerFloatingCellEditor compact commitOnTab={cellEditor.session.column !== "runner"} session={cellEditor.session} ledger="Extra Place" label={{ date: "Date / time", bookmaker: "Bookmaker", stake: "E/W Stake" }[cellEditor.session.column] ?? "Runner / Race"} dirty={isDirty} pending={saving} error={typeof error === "string" ? error : JSON.stringify(error)} onSave={async () => { const saved = await save(); if (saved) cellEditor.close(); return saved; }} onCancel={() => { setForm(pristine); setOpen(false); cellEditor.close(); }} onReview={() => cellEditor.close()}>
         {cellEditor.session.column === "runner" ? <DesignRunnerRaceCellFields dataPdId="extra-place.cell-editor.runner-race" runner={form.runner} race={form.race} onRunnerChange={value => { setError(""); update("runner", value); }} onRaceChange={value => { setError(""); update("race", value); }} /> : cellEditor.session.column === "date" ? <input aria-label="Date / time" className={designFloatingCellInputClass} data-pd-id="extra-place.cell-editor.date" onChange={event => { setError(""); update("placed_at", event.target.value); }} type="datetime-local" value={toDateTimeLocalValue(form.placed_at)} /> : cellEditor.session.column === "bookmaker" ? <select aria-label="Bookmaker" className={designFloatingCellInputClass} data-pd-id="extra-place.cell-editor.bookmaker" onChange={event => { setError(""); update("bookmaker", event.target.value); update("bookmaker_account", event.target.value); }} value={form.bookmaker}>{extraPlaceBookmakerOptions(accountAuthorities, form).map(option => <option key={option} value={option}>{option}</option>)}</select> : cellEditor.session.column === "stake" ? <input aria-label="E/W Stake" className={designFloatingCellInputClass} data-pd-id="extra-place.cell-editor.stake" inputMode="decimal" onChange={event => { setError(""); setForm(current => ({ ...current, each_way_stake: event.target.value })); }} pattern="[0-9]+(\\.[0-9]+)?" title="Enter a non-negative decimal stake" type="text" value={form.each_way_stake} /> : null}
       </LedgerFloatingCellEditor> : null}
       {typeof document !== "undefined" && open && !cellEditor.active
-        ? createPortal(
-            <ModalBoundary onDismiss={() => void close()}>
-            <div
-              className="modal-backdrop modal-backdrop-extra-place"
-              onClick={() => void close()}
-            >
+        ? <LedgerWorkbenchHost visualV2={visualV2} onDismiss={() => void close()} backdropClassName="modal-backdrop modal-backdrop-extra-place" portalLegacy>
               <section
                 aria-label={
                   selectedId ? "Edit Extra Place row" : "Create Extra Place row"
                 }
-                aria-modal="true"
-                className="content-panel stack workflow-editor-panel modal-panel workflow-editor-modal sportsbook-tabbed-editor-modal extra-place-editor-modal"
+                aria-modal={visualV2 ? undefined : "true"}
+                className={visualV2 ? `sportsbook-v2-workbench ${financialWorkbenchSurfaceClass}` : "content-panel stack workflow-editor-panel modal-panel workflow-editor-modal sportsbook-tabbed-editor-modal extra-place-editor-modal"}
                 data-pd-id="extra-place.editor.dialog"
                 onClick={(event) => event.stopPropagation()}
                 ref={editorRef}
@@ -1335,9 +1334,10 @@ export function EachWayExtraPlaceWorkflowShell({
                 tabIndex={-1}
               >
                 <div
-                  className="workflow-panel-header workflow-editor-header"
+                  className={`workflow-panel-header workflow-editor-header${visualV2 ? ` ${financialWorkbenchHeaderClass}` : ""}`}
                   data-pd-id="extra-place.editor.header"
                 >
+                  {visualV2 ? <DesignFinancialWorkbenchHeader eyebrow="Extra Place Workbench" title={selectedId ? "Edit Extra Place" : "Add Extra Place"} context={`${profileName || "Current Profile"} · ${form.runner || "New racing opportunity"}`} closeLabel="Close Extra Place Workbench" onClose={() => void close()} /> : <>
                   <div className="stack workflow-editor-title-stack">
                     <span className="eyebrow">
                       {selectedId
@@ -1368,6 +1368,7 @@ export function EachWayExtraPlaceWorkflowShell({
                     onStep={setStep}
                     steps={stepIds}
                   />
+                  </>}
                   <LedgerEditorTabRail
                     activeTabId={step}
                     ariaLabel="Extra Place editor steps"
@@ -1377,6 +1378,8 @@ export function EachWayExtraPlaceWorkflowShell({
                   />
                 </div>
                 <div className="workflow-editor-body">
+                  <DesignFinancialWorkbenchColumns dataPdId="extra-place.editor.columns" enabled={visualV2}>
+                  <div className={visualV2 ? labStyles.entryFields : undefined}>
                   {visualV2 && warningContext && selectedId ? <LedgerWarningContextNotice key={`${profileId}:${selectedId}:${warningContext.label}`} field={warningContext.field} instruction={warningContext.instruction} label={warningContext.label} /> : null}
                   {isGuidedAccessEnabled(guidedAccessMode) &&
                   !guideDismissed &&
@@ -1446,14 +1449,22 @@ export function EachWayExtraPlaceWorkflowShell({
                       ) : null}
                     </LedgerEditorTabPanel>
                   </div>
+                  </div>
+                  {visualV2 ? <DesignFinancialWorkbenchAside dataPdId="extra-place.editor.financial-context" title="Recorded racing context" facts={[
+                    { label: "Mode", value: form.mode || "Not recorded" },
+                    { label: "Status", value: form.status || "Prospecting" },
+                    { label: "Implied odds", value: decimalDisplay(preview?.implied_odds) },
+                    { label: "Current / final value", value: value(preview?.final_value || preview?.current_value) },
+                  ]} /> : null}
+                  </DesignFinancialWorkbenchColumns>
                 </div>
                 <footer
-                  className="field-span-2 workflow-editor-footer"
+                  className={`field-span-2 workflow-editor-footer${visualV2 ? ` ${financialWorkbenchFooterClass}` : ""}`}
                   data-pd-id="extra-place.editor.actions"
                 >
                   <div className="tracker-nav workflow-editor-footer-primary">
                     <button
-                      className="modal-primary-button"
+                      className={visualV2 ? labStyles.primaryButton : "modal-primary-button"}
                       disabled={saving || (accountUseBlocked && !isNotesOnlyExistingEdit)}
                       onClick={() => void save()}
                       type="button"
@@ -1469,7 +1480,7 @@ export function EachWayExtraPlaceWorkflowShell({
                     </button>
                     {selectedRow ? (
                       <button
-                        className="review-chip review-chip-danger"
+                        className={visualV2 ? labStyles.dangerButton : "review-chip review-chip-danger"}
                         disabled={saving}
                         onClick={() => requestDelete(selectedRow)}
                         type="button"
@@ -1478,7 +1489,7 @@ export function EachWayExtraPlaceWorkflowShell({
                       </button>
                     ) : null}
                     <button
-                      className="review-chip"
+                      className={visualV2 ? labStyles.secondaryButton : "review-chip"}
                       disabled={saving}
                       onClick={() => setForm(pristine)}
                       type="button"
@@ -1486,7 +1497,7 @@ export function EachWayExtraPlaceWorkflowShell({
                       Revert
                     </button>
                     <button
-                      className="review-chip"
+                      className={visualV2 ? labStyles.secondaryButton : "review-chip"}
                       disabled={saving}
                       onClick={() => void close()}
                       type="button"
@@ -1494,7 +1505,7 @@ export function EachWayExtraPlaceWorkflowShell({
                       Close
                     </button>
                   </div>
-                  <div className="tracker-nav workflow-editor-footer-nav">
+                  {!visualV2 ? <div className="tracker-nav workflow-editor-footer-nav">
                     <button
                       className="review-chip review-chip-action-previous"
                       disabled={stepIndex === 0}
@@ -1511,13 +1522,10 @@ export function EachWayExtraPlaceWorkflowShell({
                     >
                       Next
                     </button>
-                  </div>
+                  </div> : null}
                 </footer>
               </section>
-            </div>
-            </ModalBoundary>,
-            document.body,
-          )
+            </LedgerWorkbenchHost>
         : null}
       {typeof document !== "undefined" && deleteTarget
         ? createPortal(

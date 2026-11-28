@@ -44,7 +44,9 @@ import { designFloatingCellInputClass } from "@/components/design-lab-floating-c
 import { LedgerQuickActions, type LedgerQuickAction } from "@/components/ledger-quick-actions";
 import { LedgerEditorTabPanel, LedgerEditorTabRail } from "@/components/ledger-editor-tabs";
 import { LedgerSettledDeleteGuard } from "@/components/ledger-settled-delete-guard";
-import { ModalBoundary } from "@/components/modal-boundary";
+import { LedgerWorkbenchHost } from "@/components/ledger-workbench-host";
+import { DesignFinancialWorkbenchAside, DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchHeader, financialWorkbenchFooterClass, financialWorkbenchHeaderClass, financialWorkbenchSurfaceClass } from "@/components/design-financial-workbench-layout";
+import labStyles from "@/components/design-lab-connected.module.css";
 import { TrackerRangeCard } from "@/components/tracker-range-card";
 import {
   scrollToElementTopAfterRender,
@@ -653,11 +655,11 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
   const hasActiveTableControls = hiddenColumnCount > 0 || tableMode !== "recent" || activeFilterCount > 0;
   const activeTableControlCount = hiddenColumnCount + activeFilterCount + (tableMode !== "recent" ? 1 : 0);
 
-  const hasOpenModal = (workflowVisible && !cellEditor.active) || isFilterModalOpen;
+  const hasOpenModal = (!visualV2 && workflowVisible && !cellEditor.active) || isFilterModalOpen;
 
   useToastDismiss(statusMessage, clearStatusMessage);
   useBodyScrollLock(hasOpenModal);
-  useDialogFocusLifecycle(workflowVisible && !cellEditor.active, editorRef);
+  useDialogFocusLifecycle(!visualV2 && workflowVisible && !cellEditor.active, editorRef);
 
   const revealEditor = useCallback(
     (options?: { expandLedger?: boolean }) => {
@@ -1842,7 +1844,7 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
       {!workflowVisible || cellEditor.active ? (
         <StatusToast message={statusMessage} onDismiss={clearStatusMessage} />
       ) : null}
-      <section
+      {(!visualV2 || !workflowVisible || cellEditor.active) ? <section
         aria-busy={isInitialLoading}
         className={visualV2 ? "stack sportsbook-page-shell ledger-v2-page" : "content-panel stack sportsbook-page-shell"}
       >
@@ -2069,7 +2071,7 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
         ) : null}
         </DesignLedgerScreen>
         {visualV2 ? quickViewPanel : null}
-      </section>
+      </section> : null}
       {isFilterModalOpen ? (
         <div className="modal-backdrop" onClick={() => setIsFilterModalOpen(false)}>
           <section
@@ -2260,19 +2262,19 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
         <label><span className="sr-only">{inlineField.label}</span><textarea className={designFloatingCellInputClass} data-pd-id="cash-adjustments.cell-editor.description" aria-label={inlineField.label} value={formState[inlineField.key]} onChange={event => { setErrorMessage(""); setFormState(current => ({ ...current, [inlineField.key]: event.target.value })); }} rows={3} /></label>
       </LedgerFloatingCellEditor> : null}
       {workflowVisible && !cellEditor.active ? (
-        <ModalBoundary onDismiss={() => void closeEditor()}>
-        <div className="modal-backdrop" onClick={() => void closeEditor()}>
+        <LedgerWorkbenchHost visualV2={visualV2} onDismiss={() => void closeEditor()}>
       <section
         aria-label={selectedId ? "Edit cash adjustment" : "Create cash adjustment"}
         aria-busy={isPersisting}
-        aria-modal="true"
-        className="content-panel stack workflow-editor-panel modal-panel workflow-editor-modal"
+        aria-modal={visualV2 ? undefined : "true"}
+        className={visualV2 ? `sportsbook-v2-workbench ${financialWorkbenchSurfaceClass}` : "content-panel stack workflow-editor-panel modal-panel workflow-editor-modal"}
         data-pd-id="cash-adjustments.editor.dialog"
         onClick={(event) => event.stopPropagation()}
         ref={editorRef}
         role="dialog"
       >
-          <div className="workflow-panel-header workflow-editor-header" data-pd-id="cash-adjustments.editor.header">
+          <div className={`workflow-panel-header workflow-editor-header${visualV2 ? ` ${financialWorkbenchHeaderClass}` : ""}`} data-pd-id="cash-adjustments.editor.header">
+            {visualV2 ? <DesignFinancialWorkbenchHeader eyebrow="Cash Adjustment Workbench" title={selectedId ? "Edit Cash Adjustment" : "Add Cash Adjustment"} context={`${profileName || "Current Profile"} · ${formState.description || "New adjustment"}`} closeLabel="Close Cash Adjustment Workbench" onClose={() => void closeEditor()} disabled={isPersisting} /> : <>
             <div className="stack workflow-editor-title-stack">
             <span className="eyebrow">{selectedId ? "Edit cash adjustment" : "Create cash adjustment"}</span>
             <strong>{selectedId ?? "New cash adjustment"}</strong>
@@ -2356,6 +2358,7 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
                 <span aria-hidden="true" className="material-symbols-outlined">close</span>
               </button>
             </div>
+            </>}
             <LedgerEditorTabRail
               activeTabId={safeActiveEditorTabId}
               ariaLabel="Cash-adjustment editor steps"
@@ -2403,6 +2406,7 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
           </button>
         ) : null}
           <div className="workflow-editor-body">
+            <DesignFinancialWorkbenchColumns dataPdId="cash-adjustments.editor.columns" enabled={visualV2}>
             {errorMessage ? (
               <p className="editor-validation-banner" id="cash-adjustment.editor-save-error" role="alert">
                 {errorMessage}
@@ -2650,7 +2654,7 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
             ) : null}
           </EditorSection>
           </LedgerEditorTabPanel>
-              <div className="field-span-2 workflow-editor-footer" data-pd-id="cash-adjustments.editor.actions">
+              <div className={`field-span-2 workflow-editor-footer${visualV2 ? ` ${financialWorkbenchFooterClass}` : ""}`} data-pd-id="cash-adjustments.editor.actions">
                 {selectedId && settledDeleteGuardRowId === selectedId ? (
                   <LedgerSettledDeleteGuard
                     disabled={isPersisting}
@@ -2683,7 +2687,7 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
                   ) : (
                     <>
                       <button
-                        className="review-chip review-chip-copy"
+                        className={visualV2 ? labStyles.primaryButton : "review-chip review-chip-copy"}
                         disabled={isPending || isPersisting || !isDirty}
                         type="submit"
                       >
@@ -2717,7 +2721,7 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
                     </>
                   )}
                 </div>
-                <div
+                {!visualV2 ? <div
                   className="tracker-nav workflow-editor-footer-nav"
                   data-pd-id="cash-adjustments.editor.footer-tab-actions"
                 >
@@ -2745,13 +2749,19 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
                   >
                     Next
                   </button>
-                </div>
+                </div> : null}
               </div>
             </form>
+            {visualV2 ? <DesignFinancialWorkbenchAside dataPdId="cash-adjustments.editor.financial-context" title="Recorded adjustment context" facts={[
+              { label: "Profile", value: profileName || "Current Profile" },
+              { label: "Direction", value: formState.direction || "Not selected" },
+              { label: "Scope", value: scopePreview },
+              { label: "Signed preview", value: signedAmountPreview },
+            ]} /> : null}
+            </DesignFinancialWorkbenchColumns>
           </div>
       </section>
-      </div>
-      </ModalBoundary>
+      </LedgerWorkbenchHost>
       ) : null}
     </section>
   );

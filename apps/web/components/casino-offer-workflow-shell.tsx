@@ -2,7 +2,6 @@
 import { LedgerCompactDate } from "@/components/ledger-compact-date";
 import { ledgerDateSortValue } from "@/lib/ledger-compact-date";
 
-import { ModalBoundary } from "@/components/modal-boundary";
 
 import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useTransition } from "react";
@@ -24,7 +23,8 @@ import {
   useBookmakerCatalogue,
 } from "@/components/bookmaker-identity";
 import { EditorSection } from "@/components/editor-section";
-import { DesignFinancialOutcomeSurface, DesignFinancialWorkbenchAside, DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchFooter, DesignFinancialWorkbenchHeader, financialWorkbenchHeaderClass, financialWorkbenchModalClass, financialWorkbenchPrimaryActionClass } from "@/components/design-financial-workbench-layout";
+import { DesignFinancialOutcomeSurface, DesignFinancialWorkbenchAside, DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchFooter, DesignFinancialWorkbenchHeader, financialWorkbenchHeaderClass, financialWorkbenchModalClass, financialWorkbenchPrimaryActionClass, financialWorkbenchSurfaceClass } from "@/components/design-financial-workbench-layout";
+import { LedgerWorkbenchHost } from "@/components/ledger-workbench-host";
 import { EditorValidationBanner } from "@/components/editor-validation-banner";
 import { FinancialValue, FinancialValueReplayRow } from "@/components/financial-value";
 import { FinancialHistoryPanel } from "@/components/financial-history-panel";
@@ -1881,11 +1881,11 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
   const hasActiveTableControls = hiddenColumnCount > 0 || tableMode !== "recent" || activeFilterCount > 0;
   const activeTableControlCount = hiddenColumnCount + activeFilterCount + (tableMode !== "recent" ? 1 : 0);
 
-  const hasOpenModal = (workflowVisible && !cellEditor.active) || isQuickAddOpen || isFilterModalOpen || Boolean(outcomeModalState);
+  const hasOpenModal = (!visualV2 && workflowVisible && !cellEditor.active) || isQuickAddOpen || isFilterModalOpen || Boolean(outcomeModalState);
 
   useToastDismiss(statusMessage, clearStatusMessage);
   useBodyScrollLock(hasOpenModal);
-  useDialogFocusLifecycle(workflowVisible && !cellEditor.active, editorRef);
+  useDialogFocusLifecycle(!visualV2 && workflowVisible && !cellEditor.active, editorRef);
   useDialogFocusLifecycle(isQuickAddOpen, quickAddRef);
 
   const revealEditor = useCallback(
@@ -3738,7 +3738,7 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
       {!workflowVisible || cellEditor.active ? (
         <StatusToast message={statusMessage} onDismiss={clearStatusMessage} />
       ) : null}
-      <section
+      {(!visualV2 || !workflowVisible || cellEditor.active) ? <section
         aria-busy={isInitialLoading}
         className={visualV2 ? "stack sportsbook-page-shell ledger-v2-page" : "content-panel stack sportsbook-page-shell"}
       >
@@ -3978,7 +3978,7 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
         ) : null}
         </DesignLedgerScreen>
         {visualV2 ? quickViewPanel : null}
-      </section>
+      </section> : null}
       {isFilterModalOpen ? (
         <div className="modal-backdrop" onClick={() => setIsFilterModalOpen(false)}>
           <section
@@ -4291,13 +4291,12 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
         <label><span className="sr-only">{inlineField.label}</span><input className={designFloatingCellInputClass} data-pd-id={`casino-offers.cell-editor.${inlineField.key}`} aria-label={inlineField.label} value={formState[inlineField.key]} onChange={event => { setErrorMessage(""); setFormState(current => ({ ...current, [inlineField.key]: event.target.value })); }} type={inlineField.key === "expiry_datetime" ? "datetime-local" : "text"} /></label>
       </LedgerFloatingCellEditor> : null}
       {workflowVisible && !cellEditor.active ? (
-        <ModalBoundary onDismiss={() => void closeEditor()}>
-        <div className="modal-backdrop" onClick={() => void closeEditor()}>
+        <LedgerWorkbenchHost visualV2={visualV2} onDismiss={() => void closeEditor()}>
       <section
         aria-label={selectedId ? "Edit casino row" : "Create casino row"}
         aria-busy={isPersisting}
-        aria-modal="true"
-        className={`content-panel stack workflow-editor-panel modal-panel workflow-editor-modal casino-tabbed-editor-modal${visualV2 ? ` ${financialWorkbenchModalClass}` : ""}`}
+        aria-modal={visualV2 ? undefined : "true"}
+        className={visualV2 ? `sportsbook-v2-workbench ${financialWorkbenchSurfaceClass}` : `content-panel stack workflow-editor-panel modal-panel workflow-editor-modal casino-tabbed-editor-modal ${financialWorkbenchModalClass}`}
         data-pd-id="casino-offers.editor.dialog"
         onClick={(event) => event.stopPropagation()}
         ref={editorRef}
@@ -5865,8 +5864,7 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
         </DesignFinancialWorkbenchColumns>
         </div>
       </section>
-      </div>
-        </ModalBoundary>
+        </LedgerWorkbenchHost>
       ) : null}
       {isQuickAddOpen ? (
         <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !isPersisting) setIsQuickAddOpen(false); }}>

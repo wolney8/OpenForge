@@ -1,8 +1,6 @@
 "use client";
 
-import { ModalBoundary } from "@/components/modal-boundary";
-
-import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useTransition, type ReactNode, type RefObject } from "react";
+import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { apiBaseUrl } from "@/lib/api";
 import { ledgerColumnContracts, ledgerColumnWidths } from "@/lib/ledger-column-contracts";
@@ -10,6 +8,7 @@ import { AccountFinancialSummary, AccountReviewButton } from "@/components/accou
 import { AccountCapabilityHistory } from "@/components/account-capability-history";
 import { AccountProviderIdentity } from "@/components/account-provider-identity";
 import { designManagementClasses } from "@/components/design-management-presentation";
+import { LedgerWorkbenchHost } from "@/components/ledger-workbench-host";
 import { DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchHeader, financialWorkbenchSurfaceClass } from "@/components/design-financial-workbench-layout";
 import { ProfileOpportunityQueue } from "@/components/profile-opportunity-queue";
 import { ConfirmationDialog } from "@/components/confirmation-dialog";
@@ -74,12 +73,6 @@ import {
 
 const inlineCellFields = {"channel": {"key": "channel", "label": "Access channels"}} as const;
 
-function AccountEditorHost({ children, visualV2, onDismiss, returnFocusRef }: { children: ReactNode; visualV2: boolean; onDismiss: () => void; returnFocusRef: RefObject<HTMLElement | null> }) {
-  if (visualV2) return <>{children}</>;
-  return createPortal(<ModalBoundary onDismiss={onDismiss} returnFocusRef={returnFocusRef}>
-    <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onDismiss(); }}>{children}</div>
-  </ModalBoundary>, document.body);
-}
 const canEditAccessChannels = (record: { catalogue_id?: string | null; type?: string; signup_offer_status?: string } | null | undefined) => Boolean(record?.catalogue_id) && record?.type !== "Exchange" && record?.signup_offer_status !== "Yes";
 
 type AccountRecord = {
@@ -1088,7 +1081,6 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
       }
     }
   }
-  const requestCloseEditor = useEffectEvent(closeEditor);
 
   useEffect(() => {
     if (!visualV2) return;
@@ -1111,18 +1103,6 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
       workbenchReturnRef.current = null;
     });
     return () => cancelAnimationFrame(frame);
-  }, [visualV2, workflowVisible, cellEditor.active]);
-
-  useEffect(() => {
-    if (!visualV2 || !workflowVisible || cellEditor.active) return;
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (event.target instanceof Element && event.target.closest('[role="listbox"], [role="dialog"][aria-modal="true"]')) return;
-      event.preventDefault();
-      void requestCloseEditor();
-    };
-    document.addEventListener("keydown", escape);
-    return () => document.removeEventListener("keydown", escape);
   }, [visualV2, workflowVisible, cellEditor.active]);
 
   async function handleSubmit(event?: React.FormEvent<HTMLFormElement>) {
@@ -1718,7 +1698,7 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
         <button className={labStyles.secondaryButton} type="submit">Apply access channels</button>
       </LedgerFloatingCellEditor> : null}
       {workflowVisible && !cellEditor.active && typeof document !== "undefined"
-        ? <AccountEditorHost visualV2={visualV2} onDismiss={() => void closeEditor()} returnFocusRef={editorReturnFocusRef}>
+        ? <LedgerWorkbenchHost visualV2={visualV2} onDismiss={() => void closeEditor()} returnFocusRef={editorReturnFocusRef} portalLegacy>
       <section aria-label={selectedId ? "Edit account" : "Create account"} aria-modal={visualV2 ? undefined : "true"} className={visualV2 ? `${financialWorkbenchSurfaceClass} ${labStyles.entry} account-v2-workbench` : `content-panel stack workflow-editor-panel modal-panel workflow-editor-modal accounts-editor-modal ${designManagementClasses.management}`} data-pd-id={visualV2 ? "accounts.editor.workbench-surface" : "accounts.editor.dialog"} onMouseDown={(event) => event.stopPropagation()} ref={editorRef} role="dialog" tabIndex={-1}>
         {visualV2 ? <DesignFinancialWorkbenchHeader eyebrow="Account Workbench" title={selectedId ? formState.account || "Account" : "New Account"} context={`${profileName || "Profile"} · ${selectedId ? "Edit Account" : "Add Account"}`} closeLabel="Close Account Workbench" onClose={() => void closeEditor()} /> : <div className="workflow-panel-header">
           <div className="stack">
@@ -2091,7 +2071,7 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
                 </div>
               </div>
       </section>
-            </AccountEditorHost>
+            </LedgerWorkbenchHost>
         : null}
       <ConfirmationDialog
         busy={isArchiving}

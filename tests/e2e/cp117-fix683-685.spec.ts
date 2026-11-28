@@ -16,6 +16,7 @@ test.beforeEach(async ({ page }) => {
   expect(health.database_identity).toBe("cp117-integration-synthetic");
   await page.addInitScript(() => localStorage.setItem("pd-required-storage-notice", "acknowledged"));
   await page.goto(process.env.OPENFORGE_CP117_AUTH_URL ?? "http://127.0.0.1:9127/");
+  await page.request.put("/api/fund-manager/preferences/selected-range", { data: { selected_range_preset: "All Dates", selected_range_custom_start: null, selected_range_custom_end: null } });
 });
 
 test("V2 Account Add and Edit replace the ledger with one page-flow workbench", async ({ page }) => {

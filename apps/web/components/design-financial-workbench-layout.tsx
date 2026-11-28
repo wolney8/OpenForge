@@ -7,6 +7,7 @@ import styles from "@/components/design-lab-financial-workflows.module.css";
 export const financialWorkbenchModalClass = styles.modalFrame;
 export const financialWorkbenchSurfaceClass = styles.workbenchSurface;
 export const financialWorkbenchHeaderClass = styles.modalHeader;
+export const financialWorkbenchFooterClass = styles.modalFooter;
 export const financialWorkbenchHeadingClass = styles.cardHeading;
 export const financialWorkbenchPrimaryActionClass = styles.primaryAction;
 export const financialWorkbenchSecondaryActionClass = styles.secondaryAction;

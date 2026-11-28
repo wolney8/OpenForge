@@ -2,7 +2,6 @@
 import { LedgerCompactDate } from "@/components/ledger-compact-date";
 import { ledgerDateSortValue } from "@/lib/ledger-compact-date";
 
-import { ModalBoundary } from "@/components/modal-boundary";
 import { formatApiErrorBody } from "@/lib/api-error";
 import { ledgerColumnContracts, ledgerColumnWidths, ledgerV2ActionColumnWidth } from "@/lib/ledger-column-contracts";
 import { compactLedgerLabel, currentFinalValueLabel, displayedCurrentFinalValue, freeBetBackBetStatus } from "@/lib/ledger-row-presentation";
@@ -36,7 +35,8 @@ import {
   useBookmakerCatalogue,
 } from "@/components/bookmaker-identity";
 import { EditorSection } from "@/components/editor-section";
-import { DesignFinancialOutcomeSurface, DesignFinancialWorkbenchAside, DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchFooter, DesignFinancialWorkbenchHeader, financialWorkbenchHeaderClass, financialWorkbenchModalClass, financialWorkbenchPrimaryActionClass } from "@/components/design-financial-workbench-layout";
+import { DesignFinancialOutcomeSurface, DesignFinancialWorkbenchAside, DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchFooter, DesignFinancialWorkbenchHeader, financialWorkbenchHeaderClass, financialWorkbenchModalClass, financialWorkbenchPrimaryActionClass, financialWorkbenchSurfaceClass } from "@/components/design-financial-workbench-layout";
+import { LedgerWorkbenchHost } from "@/components/ledger-workbench-host";
 import { EditorValidationBanner } from "@/components/editor-validation-banner";
 import { FinancialValue, FinancialValueReplayRow } from "@/components/financial-value";
 import { FinancialHistoryPanel } from "@/components/financial-history-panel";
@@ -1354,11 +1354,11 @@ export function FreeBetWorkflowShell({
   const hasActiveTableControls = hiddenColumnCount > 0 || tableMode !== "recent" || activeFilterCount > 0;
   const activeTableControlCount = hiddenColumnCount + activeFilterCount + (tableMode !== "recent" ? 1 : 0);
 
-  const hasOpenModal = (workflowVisible && !cellEditor.active) || isFilterModalOpen || Boolean(outcomeModalState);
+  const hasOpenModal = (!visualV2 && workflowVisible && !cellEditor.active) || isFilterModalOpen || Boolean(outcomeModalState);
 
   useToastDismiss(statusMessage, clearStatusMessage);
   useBodyScrollLock(hasOpenModal);
-  useDialogFocusLifecycle(workflowVisible && !cellEditor.active, editorRef);
+  useDialogFocusLifecycle(!visualV2 && workflowVisible && !cellEditor.active, editorRef);
 
   const revealEditor = useCallback(
     (options?: { expandLedger?: boolean }) => {
@@ -3440,7 +3440,7 @@ export function FreeBetWorkflowShell({
       {!workflowVisible || cellEditor.active ? (
         <StatusToast message={statusMessage} onDismiss={clearStatusMessage} />
       ) : null}
-      <section
+      {(!visualV2 || !workflowVisible || cellEditor.active) ? <section
         aria-busy={isInitialLoading}
         className={visualV2 ? "stack sportsbook-page-shell ledger-v2-page" : "content-panel stack sportsbook-page-shell"}
       >
@@ -3734,7 +3734,7 @@ export function FreeBetWorkflowShell({
         ) : null}
         </DesignLedgerScreen>
         {visualV2 ? quickViewPanel : null}
-      </section>
+      </section> : null}
       {isFilterModalOpen ? (
         <div className="modal-backdrop" onClick={() => setIsFilterModalOpen(false)}>
           <section
@@ -4094,13 +4094,12 @@ export function FreeBetWorkflowShell({
         <label><span className="sr-only">{inlineField.label}</span><input className={designFloatingCellInputClass} data-pd-id={`free-bets.cell-editor.${inlineField.key}`} aria-label={inlineField.label} value={formState[inlineField.key]} onChange={event => { setErrorMessage(""); setFormState(current => ({ ...current, [inlineField.key]: event.target.value })); }} type={inlineField.key === "expiry_datetime" ? "datetime-local" : "text"} /></label>
       </LedgerFloatingCellEditor> : null}
       {workflowVisible && !cellEditor.active ? (
-        <ModalBoundary onDismiss={() => void closeEditor()}>
-        <div className="modal-backdrop" onClick={() => void closeEditor()}>
+        <LedgerWorkbenchHost visualV2={visualV2} onDismiss={() => void closeEditor()}>
       <section
         aria-label={selectedId ? "Edit free-bet row" : "Create free-bet row"}
         aria-busy={isPersisting}
-        aria-modal="true"
-        className={`content-panel stack workflow-editor-panel modal-panel workflow-editor-modal${visualV2 ? ` ${financialWorkbenchModalClass}` : ""}`}
+        aria-modal={visualV2 ? undefined : "true"}
+        className={visualV2 ? `sportsbook-v2-workbench ${financialWorkbenchSurfaceClass}` : `content-panel stack workflow-editor-panel modal-panel workflow-editor-modal ${financialWorkbenchModalClass}`}
         data-pd-id="free-bets.editor.dialog"
         onClick={(event) => event.stopPropagation()}
         ref={editorRef}
@@ -5367,8 +5366,7 @@ export function FreeBetWorkflowShell({
         </DesignFinancialWorkbenchColumns>
         </div>
       </section>
-      </div>
-        </ModalBoundary>
+        </LedgerWorkbenchHost>
       ) : null}
     </section>
   );

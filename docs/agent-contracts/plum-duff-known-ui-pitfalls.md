@@ -1,5 +1,9 @@
 # Plum Duff Known UI Pitfalls
 
+## CP-117 V2 ledger editor hosts and sticky identity selection — 2026-11-28 / #118
+
+A V2 ledger can render a Lab toolbar yet still launch its old full-record modal. Verify the actual editor host, page scroll ownership, stage/section hierarchy and return context in both owned and combined routes. Native fields and commands remain their financial authority. Sticky Account ID cells paint opaque backgrounds above an ordinary table outline; test a selected identity cell's visible overlay after horizontal scroll, not only its `data-ledger-selected` attribute. Protected-cell review is portalled outside `.lab`, so its flat action and theme tokens must be checked there. Regression: `cp117-fix683-685.spec.ts` plus the established six-ledger and flag-OFF paths.
+
 ## 2026-11-27: Exact evidence time was altered by note-only correction
 
 An Account capability correction prefilled `datetime-local` by slicing the stored ISO string, losing its offset, seconds and fractional precision. Saving then interpreted the sliced value in the browser's timezone. Display exact evidence in Europe/London, retain the original raw value until the user changes that field, and convert an edited local value explicitly. Summary evidence IDs need readable links that focus the exact timeline entry; replacing AccountHistory must retain its audit explanation and date presentation. Regression: `cp117-account-capability.spec.ts` BST/GMT, citation and Account audit cases.
