@@ -32,7 +32,7 @@ test("global Profile scope stays in the same module and local filtering stays su
   await page.locator('[data-pd-id="ux-v2.nav.accounts"]').click();
   await expect(page).toHaveURL(/\/tracker\/accounts$/);
   await expect(page.locator('[data-pd-id="combined.accounts.page"]')).toBeVisible();
-  const combinedRows = page.locator('[data-pd-id="combined.accounts.table-scroll"] tbody tr');
+  const combinedRows = page.locator('[data-pd-id="combined.accounts.table-scroll"] tbody tr:has(> td[data-ledger-row])');
   await expect.poll(() => combinedRows.count()).toBeGreaterThanOrEqual(6);
   const initialCount = await combinedRows.count();
   expect(initialCount).toBeGreaterThanOrEqual(6);
@@ -239,7 +239,7 @@ test("combined identities remain distinct and a failed Profile read is explicit"
   await page.route("**/api/profiles/profile-demo-001/accounts", route => route.fulfill({ status: 200, json: [account("profile-demo-001")] }));
   await page.route("**/api/profiles/profile-demo-002/accounts", route => route.fulfill({ status: 200, json: [account("profile-demo-002")] }));
   await page.goto("/tracker/accounts");
-  const combinedRows = page.locator('[data-pd-id="combined.accounts.table-scroll"] tbody tr');
+  const combinedRows = page.locator('[data-pd-id="combined.accounts.table-scroll"] tbody tr:has(> td[data-ledger-row])');
   await expect.poll(() => combinedRows.count()).toBeGreaterThanOrEqual(2);
   const initialCount = await combinedRows.count();
   expect(initialCount).toBeGreaterThanOrEqual(2);
