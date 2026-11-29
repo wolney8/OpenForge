@@ -1449,6 +1449,7 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
       );
       return;
     }
+    if (visualV2 && !options?.warning && !options?.cell) warningReturn.captureEntry(rowId);
     setWarningContext(options?.warning ? ledgerWarningTarget("cash-adjustments", options.warning) : null);
     if (options?.cell) cellEditor.start(options?.cell.column, options?.cell.anchor); else cellEditor.close();
     setSelectedId(rowId);
@@ -1474,6 +1475,7 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
     if (isDirty && !(await confirmDiscardChanges())) {
       return;
     }
+    if (visualV2) warningReturn.captureEntry(null);
     setSelectedId(null);
     selectedIdRef.current = null;
     isCreatingDraftRef.current = true;
@@ -2408,7 +2410,7 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
           <div className="workflow-editor-body">
             <DesignFinancialWorkbenchColumns dataPdId="cash-adjustments.editor.columns" enabled={visualV2}>
             {errorMessage ? (
-              <p className="editor-validation-banner" id="cash-adjustment.editor-save-error" role="alert">
+              <p className="editor-validation-banner" id="cash-adjustment.editor-save-error" role="alert" style={visualV2 ? { gridColumn: "1 / -1" } : undefined}>
                 {errorMessage}
               </p>
             ) : null}

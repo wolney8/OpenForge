@@ -27,6 +27,10 @@ describe("displayed ledger field capabilities", () => {
     expect(ledgerCellDecision("sportsbook-bets", "match_strategy", { status: "Prospecting", match_strategy: "Multilay" }, false).reason).toContain("coupled legs");
     expect(ledgerCellDecision("accounts", "current_balance", {}, false)).toEqual({ interaction: "review", reason: "Balance changes require the Account balance observation and review controls." });
     expect(ledgerCellDecision("accounts", "last_balance_update", {}, false).reason).toContain("balance observation");
+    expect(ledgerCellDecision("accounts", "type", { status: "Archived" }, false).reason).toContain("inherited from the Account Catalogue");
+    expect(ledgerCellDecision("accounts", "status", {}, false).reason).toContain("Signup / lifecycle");
+    expect(ledgerCellDecision("accounts", "group_name", {}, false).reason).toContain("catalogue group");
+    expect(ledgerCellDecision("accounts", "platform", {}, false).reason).toContain("catalogue platform");
     expect(ledgerCellDecision("cash-adjustments", "amount", { status: "Prospecting" }, false).reason).toContain("Review Amount in the owning Cash Adjustment editor");
   });
 });

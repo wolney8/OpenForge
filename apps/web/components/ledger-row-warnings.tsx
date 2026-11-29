@@ -8,10 +8,12 @@ export type LedgerRowWarning = { label: string; message?: string; actionLabel?: 
 
 /** DOM elements from a warning row are destroyed while its owned editor replaces the ledger. */
 export function useLedgerWarningReturnFocus({ gridId, profileId, ready }: { gridId: string; profileId: string; ready: boolean }) {
-  const pending = useRef<{ recordId: string; warning: string; pageX: number; pageY: number; tableX: number; tableY: number } | null>(null);
+  const pending = useRef<{ recordId: string; warning: string; column: string | null; actionId: string | null; pageX: number; pageY: number; tableX: number; tableY: number } | null>(null);
   const capture = (recordId: string, warning: string) => {
     const grid = document.querySelector<HTMLElement>(`[data-pd-id="${gridId}"]`);
-    pending.current = { recordId, warning, pageX: window.scrollX, pageY: window.scrollY,
+    const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    pending.current = { recordId, warning, column: active?.closest<HTMLElement>('td[data-ledger-column]')?.dataset.ledgerColumn ?? null,
+      actionId: active?.dataset.pdId ?? null, pageX: window.scrollX, pageY: window.scrollY,
       tableX: grid?.scrollLeft ?? 0, tableY: grid?.scrollTop ?? 0 };
   };
   useEffect(() => {
@@ -25,16 +27,26 @@ export function useLedgerWarningReturnFocus({ gridId, profileId, ready }: { grid
       grid.scrollLeft = saved.tableX;
       grid.scrollTop = saved.tableY;
       window.scrollTo({ left: saved.pageX, top: saved.pageY, behavior: "instant" });
-      const controlId = `ledger-warnings-${encodeURIComponent(`${profileId}:${saved.recordId}`)}`;
-      const trigger = [...grid.querySelectorAll<HTMLButtonElement>('button[aria-controls^="ledger-warnings-"]')]
-        .find(button => button.getAttribute("aria-controls") === controlId);
+      const controlIds = [
+        `ledger-warnings-${encodeURIComponent(`${profileId}:${saved.recordId}`)}`,
+        `ledger-warnings-${encodeURIComponent(saved.recordId)}`,
+      ];
+      const trigger = saved.warning ? [...grid.querySelectorAll<HTMLButtonElement>('button[aria-controls^="ledger-warnings-"]')]
+        .find(button => controlIds.includes(button.getAttribute("aria-controls") ?? "")) : null;
+      const cells = [...grid.querySelectorAll<HTMLTableCellElement>('td[data-ledger-row]')]
+        .filter(cell => cell.dataset.ledgerRow === saved.recordId);
+      const sourceCell = cells.find(cell => cell.dataset.ledgerColumn === saved.column) ?? cells[0];
+      const sourceAction = saved.actionId ? [
+        ...(sourceCell?.closest("tr")?.querySelectorAll<HTMLElement>('[data-pd-id]') ?? []),
+        ...document.querySelectorAll<HTMLElement>('[data-pd-id$=".toolbar.add-row"], [data-pd-id$=".toolbar.open-selected"]'),
+      ].find(control => control.dataset.pdId === saved.actionId) : null;
       // A successful correction can move the row out of the active filter/page.
       // In that case, focus the ledger's first available control rather than a stale node.
-      (trigger ?? document.querySelector<HTMLElement>('[data-pd-id$=".toolbar.search"]'))?.focus({ preventScroll: true });
+      (trigger ?? sourceCell ?? sourceAction ?? document.querySelector<HTMLElement>('[data-pd-id$=".toolbar.add-row"], [data-pd-id$=".toolbar.search"]'))?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
   }, [ready, gridId, profileId]);
-  return { capture };
+  return { capture, captureEntry: (recordId: string | null) => capture(recordId ?? "", "") };
 }
 
 export function useLedgerWarningExpansion(visibleRecordIds: string[]) {

@@ -81,13 +81,11 @@ test("all twelve ledger grids paint selected identity cells and flat protected r
       await identityCell.click();
       await expect(identityCell).toHaveAttribute("data-ledger-selected", "true");
       const selection = await identityCell.evaluate(element => ({
-        border: getComputedStyle(element, "::after").borderTopWidth,
-        color: getComputedStyle(element, "::after").borderTopColor,
+        shadow: getComputedStyle(element).boxShadow,
         position: getComputedStyle(element).position,
       }));
-      expect(selection.border).toBe("2px");
-      expect(selection.color).not.toBe("rgba(0, 0, 0, 0)");
-      if (module === "accounts") expect(selection.position).toBe("sticky");
+      expect(selection.shadow).toContain("inset");
+      expect(selection.position).not.toBe("fixed");
       const blocked = grid.locator(`td[data-ledger-row][data-ledger-column="${protectedColumn}"]`).first();
       await blocked.dblclick();
       const popover = page.locator(".ledger-cell-review-popover");
@@ -104,12 +102,13 @@ test("all twelve ledger grids paint selected identity cells and flat protected r
 
 test("six owned Add and six combined Review entries use one V2 workbench", async ({ page }) => {
   test.setTimeout(180_000);
-  for (const [module, , protectedColumn] of ledgers) {
+  for (const [module, ownedId, protectedColumn] of ledgers) {
     await page.goto(`/profiles/${profile}/tracker/${module}`);
     await expect(page.locator(".ledger-loading-overlay")).toHaveCount(0, { timeout: 45_000 });
     await page.locator(`[data-pd-id="${addActions[module]}"]`).click();
     const editor = page.locator(`[data-pd-id="${editors[module]}"]`);
     await expect(editor).toBeVisible();
+    if (module !== "sportsbook-bets") expect(await editor.evaluate(element => element.contains(document.activeElement) && document.activeElement?.matches("input,select,textarea"))).toBe(true);
     await expect(page.locator(`[data-pd-id="${module === "sportsbook-bets" ? "sportsbook" : module === "each-way-extra-places" ? "extra-place" : module}.design-screen"]`)).toHaveCount(0);
     await expect(page.locator(".modal-backdrop:has(.workflow-editor-modal)")).toHaveCount(0);
     const geometry = await editor.evaluate(element => ({ overflow: getComputedStyle(element).overflowY, documentOverflow: document.documentElement.scrollWidth - innerWidth }));
@@ -117,6 +116,19 @@ test("six owned Add and six combined Review entries use one V2 workbench", async
     expect(geometry.documentOverflow).toBeLessThanOrEqual(1);
     await page.keyboard.press("Escape");
     await expect(editor).toHaveCount(0);
+    if (module !== "sportsbook-bets") await expect(page.locator(`[data-pd-id="${addActions[module]}"]`)).toBeFocused();
+    if (module !== "sportsbook-bets") {
+      const grid = page.locator(`[data-pd-id="${ownedId}.table-scroll"]`);
+      const sourceCell = grid.locator('td[data-ledger-row][data-ledger-column]').first();
+      const sourceId = await sourceCell.getAttribute('data-ledger-row');
+      await sourceCell.click();
+      await page.locator(`[data-pd-id="${ownedId}.toolbar.open-selected"]`).click();
+      await expect(editor).toBeVisible();
+      expect(await editor.evaluate(element => element.contains(document.activeElement) && document.activeElement !== element && Boolean(document.activeElement?.matches('input,select,textarea,button')))).toBe(true);
+      await page.keyboard.press('Escape');
+      await expect(editor).toHaveCount(0);
+      await expect(grid.locator(`td[data-ledger-row="${sourceId}"][data-ledger-column]`).first()).toBeFocused();
+    }
 
     await page.goto(`/tracker/${module}`);
     await expect(page.locator(".ledger-loading-overlay")).toHaveCount(0, { timeout: 45_000 });
@@ -139,6 +151,7 @@ test("Account Workbench and protected feedback are contained in three approved v
     await page.setViewportSize({ width, height });
     await page.addInitScript(value => localStorage.setItem("openforge-theme", value), theme);
     await page.goto(`/profiles/${profile}/tracker/accounts`);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     await page.locator('[data-pd-id="accounts.toolbar.add-row"]').click();
     const editor = page.locator('[data-pd-id="accounts.editor.workbench-surface"]');
     await expect(editor).toBeVisible();
@@ -148,6 +161,19 @@ test("Account Workbench and protected feedback are contained in three approved v
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
     await page.screenshot({ path: join(evidence, `accounts-workbench-${width}-${theme}.png`), fullPage: true });
     await page.keyboard.press("Escape");
+    await page.locator('td[data-ledger-row="ACC-BOOK-A"]').first().click();
+    await page.locator('[data-pd-id="accounts.toolbar.open-selected"]').click();
+    await expect(editor).toBeVisible();
+    await expect(editor.locator('[data-pd-id="accounts.editor.footer"]')).toBeVisible();
+    await expect(editor).toContainText("History / Notes");
+    const contentTop = await editor.locator('[data-pd-id="accounts.editor.columns"] > div').first().boundingBox();
+    const asideTop = await editor.locator('[data-pd-id="accounts.editor.summary"]').boundingBox();
+    expect(contentTop && asideTop).toBeTruthy();
+    if (width > 700) expect(Math.abs(contentTop!.y - asideTop!.y)).toBeLessThanOrEqual(2);
+    await editor.locator('[data-pd-id="accounts.capability.history"] summary').click();
+    await expect(editor.locator('[data-pd-id="accounts.capability.form"]')).toBeVisible();
+    await page.screenshot({ path: join(evidence, `accounts-populated-capability-${width}-${theme}.png`), fullPage: true });
+    await page.keyboard.press("Escape");
     const blocked = page.locator('[data-pd-id="accounts.table-scroll"] td[data-ledger-column="current_balance"][data-ledger-row]').first();
     await blocked.dblclick();
     const popover = page.locator(".ledger-cell-review-popover");
@@ -156,4 +182,158 @@ test("Account Workbench and protected feedback are contained in three approved v
     expect(popoverBounds!.x + popoverBounds!.width).toBeLessThanOrEqual(width + 1);
     await page.screenshot({ path: join(evidence, `accounts-protected-cell-${width}-${theme}.png`), fullPage: true });
   }
+});
+
+test("Account ordinary Add focuses its first field; non-first selection paints the entire row without changing identity positioning", async ({ page }) => {
+  await page.goto(`/profiles/${profile}/tracker/accounts`);
+  await page.locator('[data-pd-id="accounts.toolbar.add-row"]').click();
+  await expect(page.locator('[data-pd-id="accounts.editor.workbench-surface"]')).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Account", exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  const grid = page.locator('[data-pd-id="accounts.table-scroll"]');
+  const row = grid.locator('tr:has(td[data-ledger-row="ACC-BOOK-A"])').first();
+  const identity = row.locator('td[data-ledger-column="account_id"]');
+  const type = row.locator('td[data-ledger-column="type"]');
+  const before = await identity.evaluate(element => getComputedStyle(element).position);
+  await type.click();
+  await expect(type).toHaveAttribute("data-ledger-selected", "true");
+  await expect(row).toHaveClass(/is-selected-row/);
+  const treatment = await identity.evaluate(element => ({ position: getComputedStyle(element).position, shadow: getComputedStyle(element).boxShadow, background: getComputedStyle(element).backgroundImage }));
+  expect(treatment.position).toBe(before);
+  expect(treatment.shadow).not.toBe("none");
+  expect(treatment.background).not.toBe("none");
+  const rowPaint = await row.locator('td[data-ledger-column]').evaluateAll(cells => cells.map(cell => ({
+    column: (cell as HTMLElement).dataset.ledgerColumn,
+    background: getComputedStyle(cell).backgroundImage,
+    boundary: getComputedStyle(cell).boxShadow,
+  })));
+  expect(rowPaint.length).toBeGreaterThan(3);
+  for (const cell of rowPaint) {
+    expect(cell.background, `selected row background: ${cell.column}`).not.toBe("none");
+    expect(cell.boundary, `selected row boundary: ${cell.column}`).not.toBe("none");
+  }
+  await grid.evaluate(element => { element.scrollLeft = element.scrollWidth - element.clientWidth; });
+  expect(await identity.evaluate(element => getComputedStyle(element).position)).toBe(before);
+  expect(await identity.evaluate(element => getComputedStyle(element).boxShadow)).not.toBe("none");
+  await grid.evaluate(element => { element.scrollLeft = 0; });
+  const resize = grid.locator('th:has-text("Account ID") .table-column-resize-handle').first();
+  const handle = await resize.boundingBox();
+  expect(handle).toBeTruthy();
+  await page.mouse.move(handle!.x + handle!.width / 2, handle!.y + handle!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle!.x + handle!.width / 2 + 36, handle!.y + handle!.height / 2);
+  await page.mouse.up();
+  expect(await identity.evaluate(element => getComputedStyle(element).position)).toBe(before);
+  expect(await identity.evaluate(element => getComputedStyle(element).boxShadow)).not.toBe("none");
+  await type.dblclick();
+  await expect(page.locator('.ledger-cell-review-popover')).toContainText("Account Type is inherited from the Account Catalogue");
+});
+
+test("combined Account Type review names the actual restriction", async ({ page }) => {
+  await page.goto('/tracker/accounts');
+  const type = page.locator('[data-pd-id="combined.accounts.table-scroll"] td[data-ledger-column="type"]').first();
+  await type.dblclick();
+  await expect(page.locator('.ledger-cell-review-popover')).toContainText("Account Type is inherited from the Account Catalogue");
+  await page.keyboard.press("Escape");
+  await expect(type).toBeFocused();
+});
+
+test("Account and Extra Place warning return restores the same expanded warning and trigger", async ({ page }) => {
+  test.setTimeout(120_000);
+  const stamp = Date.now();
+  const created = await page.request.post('/api/profiles/onboarding', { data: {
+    accounts: [], display_name: `Synthetic return ${stamp}`, profile_code: `RET-${stamp}`,
+    profile_relationship: 'Personal', management_fee_percent: '0', investment_fee_percent: '0',
+    enabled_modules: ['sportsbook-bets', 'free-bets', 'cash-adjustments', 'each-way-extra-places'], quick_actions: [], setup_path: 'import', tracking_start_date: '2026-09-01',
+  } });
+  expect(created.status(), await created.text()).toBe(201);
+  const warningProfile = (await created.json()).profile.profile_id as string;
+  const account = await page.request.post(`/api/profiles/${warningProfile}/accounts`, { data: {
+    account: 'Bookmaker A', type: 'Bookie', status: 'Active', lifecycle_status: 'Active',
+    channel: 'Online', stake_access: 'Normal', promo_access: 'Full', restrictions: [],
+    current_balance: '', pending_withdrawal_amount: '0.00',
+  } });
+  expect(account.status(), await account.text()).toBe(201);
+  const extra = await page.request.post(`/api/profiles/${warningProfile}/each-way-extra-places`, { data: {
+    runner: 'Synthetic return runner', race: 'Synthetic return race', calculation_provenance: 'imported_historical',
+    imported_historical_pnl: '', status: 'Settled', result: 'Pending',
+  } });
+  expect(extra.status(), await extra.text()).toBe(201);
+  try {
+    for (const module of ["accounts", "each-way-extra-places"] as const) {
+      await page.goto(`/profiles/${warningProfile}/tracker/${module}`);
+      const gridId = module === "accounts" ? "accounts" : "extra-place";
+      const trigger = page.locator(`[data-pd-id="${gridId}.table-scroll"] button[aria-controls^="ledger-warnings-"]`).first();
+      await expect(trigger).toBeVisible();
+      const controls = await trigger.getAttribute("aria-controls");
+      await trigger.click();
+      const panel = page.locator(`[id="${controls}"]`);
+      await expect(panel).toBeVisible();
+      await panel.locator("li button").first().click();
+      const editorId = module === "accounts" ? "accounts.editor.workbench-surface" : "extra-place.editor.dialog";
+      const editor = page.locator(`[data-pd-id="${editorId}"]`);
+      await expect(editor).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(editor).toHaveCount(0);
+      const restored = page.locator(`[data-pd-id="${gridId}.table-scroll"] button[aria-controls="${controls}"]`);
+      await expect(restored).toBeVisible();
+      await expect(restored).toBeFocused();
+      await expect(page.locator(`[id="${controls}"]`)).toBeVisible();
+    }
+  } finally {
+    const archived = await page.request.patch(`/api/profiles/${warningProfile}`, { data: { status: "Archived" } });
+    expect(archived.status(), await archived.text()).toBe(200);
+  }
+});
+
+test("Cash rejected Save keeps draft and form/summary in their columns for retry", async ({ page }) => {
+  const seed = await (await page.request.get(`/api/profiles/${profile}/cash-adjustments/CA-SEED-001`)).json() as Record<string, unknown>;
+  const stamp = Date.now();
+  const createdProfile = await page.request.post('/api/profiles/onboarding', { data: {
+    accounts: [], display_name: `Synthetic cash retry ${stamp}`, profile_code: `CASH-${stamp}`,
+    profile_relationship: 'Personal', management_fee_percent: '0', investment_fee_percent: '0',
+    enabled_modules: ['sportsbook-bets', 'free-bets', 'cash-adjustments', 'each-way-extra-places'], quick_actions: [], setup_path: 'import', tracking_start_date: '2026-09-01',
+  } });
+  expect(createdProfile.status(), await createdProfile.text()).toBe(201);
+  const cashProfile = (await createdProfile.json()).profile.profile_id as string;
+  const id = `CP117-CASH-RETRY-${crypto.randomUUID()}`;
+  const created = await page.request.post(`/api/profiles/${cashProfile}/cash-adjustments`, { data: {
+    cash_adjustment_id: id, adjustment_date: seed.adjustment_date, direction: seed.direction,
+    amount: seed.amount, adjustment_type: seed.adjustment_type,
+    affects_investment: false, affects_cash_snapshot: false,
+    linked_account: "", description: "Synthetic Cash retry candidate",
+  }, headers: { "Idempotency-Key": crypto.randomUUID() } });
+  expect(created.status(), await created.text()).toBe(201);
+  await page.goto(`/profiles/${cashProfile}/tracker/cash-adjustments?record=${id}`);
+  const editor = page.locator('[data-pd-id="cash-adjustments.editor.dialog"]');
+  await expect(editor).toBeVisible();
+  await editor.getByRole("button", { name: "Edit cash-adjustment row" }).click();
+  await editor.getByRole("tab", { name: "Notes" }).click();
+  const description = editor.getByRole("textbox", { name: "Description" });
+  const revised = "Synthetic cash review retry";
+  await description.fill(revised);
+  const form = editor.locator("form.form-grid");
+  const aside = editor.locator('[data-pd-id="cash-adjustments.editor.financial-context"]');
+  const before = { form: await form.boundingBox(), aside: await aside.boundingBox() };
+  let attempts = 0;
+  await page.route(`**/cash-adjustments/${id}`, async route => {
+    if (route.request().method() !== "PUT" || ++attempts > 1) return route.continue();
+    await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "Synthetic rejected save" }) });
+  });
+  await editor.getByRole("button", { name: "Save Edits" }).click();
+  await expect(editor.getByRole("alert")).toContainText("Synthetic rejected save");
+  await expect(description).toHaveValue(revised);
+  const after = { form: await form.boundingBox(), aside: await aside.boundingBox() };
+  expect(before.form && before.aside && after.form && after.aside).toBeTruthy();
+  expect(Math.abs(after.form!.x - before.form!.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(after.aside!.x - before.aside!.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(after.form!.y - after.aside!.y)).toBeLessThanOrEqual(2);
+  await editor.getByRole("button", { name: "Save Edits" }).click();
+  await expect(editor.getByRole("alert")).toHaveCount(0);
+  await page.goto(`/profiles/${cashProfile}/tracker/cash-adjustments?record=${id}`);
+  await expect(editor).toBeVisible();
+  await editor.getByRole("tab", { name: "Notes" }).click();
+  await expect(editor.getByRole("textbox", { name: "Description" })).toHaveValue(revised);
+  const archived = await page.request.patch(`/api/profiles/${cashProfile}`, { data: { status: "Archived" } });
+  expect(archived.status(), await archived.text()).toBe(200);
 });

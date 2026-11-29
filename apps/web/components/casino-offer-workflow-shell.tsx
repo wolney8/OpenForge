@@ -23,7 +23,7 @@ import {
   useBookmakerCatalogue,
 } from "@/components/bookmaker-identity";
 import { EditorSection } from "@/components/editor-section";
-import { DesignFinancialOutcomeSurface, DesignFinancialWorkbenchAside, DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchFooter, DesignFinancialWorkbenchHeader, financialWorkbenchHeaderClass, financialWorkbenchModalClass, financialWorkbenchPrimaryActionClass, financialWorkbenchSurfaceClass } from "@/components/design-financial-workbench-layout";
+import { DesignFinancialOutcomeSurface, DesignFinancialWorkbenchAside, DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchFooter, DesignFinancialWorkbenchHeader, financialWorkbenchHeaderClass, financialWorkbenchPrimaryActionClass, financialWorkbenchSurfaceClass } from "@/components/design-financial-workbench-layout";
 import { LedgerWorkbenchHost } from "@/components/ledger-workbench-host";
 import { EditorValidationBanner } from "@/components/editor-validation-banner";
 import { FinancialValue, FinancialValueReplayRow } from "@/components/financial-value";
@@ -3154,6 +3154,7 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
     if (!record) {
       return;
     }
+    if (visualV2 && !options?.warning && !options?.cell) warningReturn.captureEntry(rowId);
     // A descriptive edit must not silently normalize legacy financial/date fields.
     // Compare the native Save preparation with the native draft; otherwise hand off.
     setWarningContext(options?.warning ? ledgerWarningTarget("casino-offers", options.warning) : null);
@@ -3182,6 +3183,7 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
     if (isDirty && !(await confirmDiscardChanges())) {
       return;
     }
+    if (visualV2) warningReturn.captureEntry(null);
     setSelectedId(null);
     selectedIdRef.current = null;
     setActiveEditorTabId("setup");
@@ -4296,7 +4298,7 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
         aria-label={selectedId ? "Edit casino row" : "Create casino row"}
         aria-busy={isPersisting}
         aria-modal={visualV2 ? undefined : "true"}
-        className={visualV2 ? `sportsbook-v2-workbench ${financialWorkbenchSurfaceClass}` : `content-panel stack workflow-editor-panel modal-panel workflow-editor-modal casino-tabbed-editor-modal ${financialWorkbenchModalClass}`}
+        className={visualV2 ? `sportsbook-v2-workbench ${financialWorkbenchSurfaceClass}` : "content-panel stack workflow-editor-panel modal-panel workflow-editor-modal casino-tabbed-editor-modal"}
         data-pd-id="casino-offers.editor.dialog"
         onClick={(event) => event.stopPropagation()}
         ref={editorRef}

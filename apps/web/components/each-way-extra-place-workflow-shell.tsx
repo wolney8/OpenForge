@@ -31,7 +31,7 @@ import { DesignLedgerRowActions } from "@/components/design-ledger-row-actions";
 import { LedgerViewContext } from "@/components/ledger-view-context";
 import { LedgerPagination } from "@/components/ledger-pagination";
 import { LedgerTableScroll } from "@/components/ledger-table-scroll";
-import { LedgerWarningContextNotice, LedgerWarningDetailsRow, LedgerWarningTrigger, useLedgerWarningExpansion } from "@/components/ledger-row-warnings";
+import { LedgerWarningContextNotice, LedgerWarningDetailsRow, LedgerWarningTrigger, useLedgerWarningExpansion, useLedgerWarningReturnFocus } from "@/components/ledger-row-warnings";
 import { ledgerWarningPresentation, ledgerWarningTarget, type LedgerWarningTarget } from "@/lib/ledger-warning-target";
 import { ledgerCellDecision } from "@/lib/ledger-cell-capabilities";
 import { extraPlaceWorkbenchEntry } from "@/lib/ledger-workbench-entry";
@@ -327,6 +327,7 @@ export function EachWayExtraPlaceWorkflowShell({
   const baseUrl = `${apiBaseUrl}/profiles/${profileId}/each-way-extra-places`;
   const editorRef = useRef<HTMLElement | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
+  const warningRows = useLedgerWarningExpansion(rows.map(row => row.each_way_extra_place_id));
   const [rowsRead, setRowsRead] = useState<FinancialReadState>(null);
   const [settingsRead, setSettingsRead] = useState<FinancialReadState>(null);
   const rowsRequestRef = useRef(0);
@@ -334,6 +335,7 @@ export function EachWayExtraPlaceWorkflowShell({
   const [pristine, setPristine] = useState(newForm);
   const [preview, setPreview] = useState<Row | null>(null);
   const [open, setOpen] = useState(false);
+  const warningReturn = useLedgerWarningReturnFocus({ gridId: "extra-place.table-scroll", profileId, ready: visualV2 && !open });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedGridRowId, setSelectedGridRowId] = useState<string | null>(null);
   const [warningContext, setWarningContext] = useState<LedgerWarningTarget | null>(initialWarning ? ledgerWarningTarget("each-way-extra-places", initialWarning) : null);
@@ -622,6 +624,7 @@ export function EachWayExtraPlaceWorkflowShell({
     [accountAuthorities, accountOptions.exchanges, otherProviderUsage, sameExchangeUsage],
   );
   const openNew = () => {
+    if (visualV2) warningReturn.captureEntry(null);
     const next = newForm();
     const preferredExchange = resolveExtraPlacePreferredExchange(
       trackerSettings?.default_exchange_name,
@@ -639,6 +642,7 @@ export function EachWayExtraPlaceWorkflowShell({
     openInitialCreate();
   }, [initialCreate, rowsRead]);
   const openRow = (row: Row, cell?: LedgerCellSession, warningLabel?: string) => {
+    if (visualV2 && !cell && !warningLabel) warningReturn.captureEntry(row.each_way_extra_place_id);
     const activeWarning = warningLabel ?? (initialRecordId === row.each_way_extra_place_id ? initialWarning : undefined);
     setWarningContext(activeWarning ? ledgerWarningTarget("each-way-extra-places", activeWarning) : null);
     const next = newForm();
@@ -655,6 +659,7 @@ export function EachWayExtraPlaceWorkflowShell({
     resetEditor(next, row, cell);
   };
   const openWarning = (row: Row, label: string) => {
+    warningReturn.capture(row.each_way_extra_place_id, label);
     const target = ledgerWarningTarget("each-way-extra-places", label);
     setWarningContext(target);
     openRow(row, undefined, label);
@@ -1246,6 +1251,7 @@ export function EachWayExtraPlaceWorkflowShell({
       />}
       {visualV2 ? <DesignLedgerNarrowToggle expanded={mobileDetail} onToggle={() => setMobileDetail(value => !value)} /> : null}
       <ExtraPlaceTable
+        warningRows={warningRows}
         profileName={profileName ?? profileId}
         bookmakerCatalogue={bookmakerCatalogue}
         outOfRangeIssueIds={new Set(
@@ -1834,6 +1840,7 @@ function ExtraPlaceFilterDialog({
   );
 }
 function ExtraPlaceTable({
+  warningRows,
   profileName,
   bookmakerCatalogue,
   currentTime,
@@ -1850,6 +1857,7 @@ function ExtraPlaceTable({
   onResult,
   selectedRowId,
 }: {
+  warningRows: ReturnType<typeof useLedgerWarningExpansion>;
   profileName: string;
   bookmakerCatalogue: MasterAccountCatalogueRecord[];
   currentTime: number;
@@ -1872,7 +1880,6 @@ function ExtraPlaceTable({
     "placeLiability", "rating", "impliedOdds", "qualLoss", "epProfit", "status", "actions",
   ] as const;
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>(ledgerColumnWidths["each-way-extra-places"]);
-  const warningRows = useLedgerWarningExpansion(rows.map(row => row.each_way_extra_place_id));
   const visible = (key: (typeof columns)[number]) =>
     !["backOdds", "terms", "placeOdds", "winLayOdds", "winLayStake", "winLiability", "placeLayOdds", "placeLayStake", "placeLiability", "rating", "impliedOdds"].includes(key) ||
     visibleColumns[

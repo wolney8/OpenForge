@@ -1,5 +1,9 @@
 # Plum Duff Known UI Pitfalls
 
+## CP-117 V2 editor focus and warning return — 2026-11-29 / #118
+
+An ordinary V2 Add/Edit entry needs focus on an enabled field after the editor mounts; parent focus effects must not steal it. A warning return cannot rely on a captured DOM element because the ledger may unmount. Store Profile, record and warning identity, then find the matching trigger after remount; if the corrected row has left a filter, do not focus another row. Selected-row paint must cover sticky identity cells without changing their positioning. Keep V2 editor classes out of the flag-OFF path and compare the actual legacy dialog geometry. Regression: `cp117-fix683-685.spec.ts`, `cp117-six-ledger.spec.ts` and rollback checks.
+
 ## CP-117 V2 ledger editor hosts and sticky identity selection — 2026-11-28 / #118
 
 A V2 ledger can render a Lab toolbar yet still launch its old full-record modal. Verify the actual editor host, page scroll ownership, stage/section hierarchy and return context in both owned and combined routes. Native fields and commands remain their financial authority. Sticky Account ID cells paint opaque backgrounds above an ordinary table outline; test a selected identity cell's visible overlay after horizontal scroll, not only its `data-ledger-selected` attribute. Protected-cell review is portalled outside `.lab`, so its flat action and theme tokens must be checked there. Regression: `cp117-fix683-685.spec.ts` plus the established six-ledger and flag-OFF paths.

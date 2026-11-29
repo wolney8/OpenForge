@@ -55,6 +55,15 @@ export function ledgerCellCapability(module: CombinedLedgerModule, column: strin
 /** Display type does not grant edit access. The native row gate supplies canInline. */
 export function ledgerCellDecision(module: CombinedLedgerModule, column: string, record: Record<string, unknown>, canInline: boolean): { interaction: "edit" | "review" | "protected"; reason: string } {
   const capability = ledgerCellCapability(module, column);
+  if (module === "accounts") {
+    const reasons: Record<string, string> = {
+      type: "Account Type is inherited from the Account Catalogue. Review the exact Account and its catalogue source; this cell cannot change its type.",
+      status: "Account Status follows the Signup / lifecycle control in the Account Workbench. Review that control and save the Account there.",
+      group_name: "Group is inherited from the Account Catalogue. Review the Account's provider identity; this cell cannot override the catalogue group.",
+      platform: "Platform is inherited from the Account Catalogue. Review the Account's provider identity; this cell cannot override the catalogue platform.",
+    };
+    if (reasons[column]) return { interaction: "review", reason: reasons[column] };
+  }
   if (module === "accounts" && ["current_balance", "pending_withdrawal_amount", "last_balance_update", "counts_in_cash_total"].includes(column)) {
     const reasons: Record<string, string> = {
       current_balance: "Balance changes require the Account balance observation and review controls.",

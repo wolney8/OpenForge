@@ -16,6 +16,19 @@ export function LedgerWorkbenchHost({ children, visualV2, onDismiss, backdropCla
   const dismiss = useEffectEvent(onDismiss);
   useEffect(() => {
     if (!visualV2) return;
+    // The ledger is unmounted in page-flow mode, so the former modal focus
+    // lifecycle cannot establish an entry point. Warning focus runs after this.
+    const frame = requestAnimationFrame(() => {
+      const workbench = document.querySelector<HTMLElement>('.sportsbook-v2-workbench, .account-v2-workbench');
+      const firstField = [...(workbench?.querySelectorAll<HTMLElement>('input, select, textarea') ?? [])]
+        .find(field => field.getClientRects().length > 0 && !field.matches(':disabled,[readonly]') && !field.closest('[inert],[hidden],[aria-hidden="true"]'));
+      const activeStage = workbench?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"], button[aria-label^="Edit "]');
+      (firstField ?? activeStage ?? workbench)?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [visualV2]);
+  useEffect(() => {
+    if (!visualV2) return;
     const onEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (event.target instanceof Element && event.target.closest('[role="listbox"], [role="dialog"][aria-modal="true"]')) return;

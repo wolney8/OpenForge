@@ -7,7 +7,6 @@ import { ledgerColumnContracts, ledgerColumnWidths } from "@/lib/ledger-column-c
 import { AccountFinancialSummary, AccountReviewButton } from "@/components/account-review-panel";
 import { AccountCapabilityHistory } from "@/components/account-capability-history";
 import { AccountProviderIdentity } from "@/components/account-provider-identity";
-import { designManagementClasses } from "@/components/design-management-presentation";
 import { LedgerWorkbenchHost } from "@/components/ledger-workbench-host";
 import { DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchHeader, financialWorkbenchSurfaceClass } from "@/components/design-financial-workbench-layout";
 import { ProfileOpportunityQueue } from "@/components/profile-opportunity-queue";
@@ -952,7 +951,7 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
     const activeWarning = warningLabel ?? (initialRecordId === rowId ? initialWarning : undefined);
     setWarningContext(activeWarning ? ledgerWarningTarget("accounts", activeWarning) : null);
     editorReturnFocusRef.current = returnFocus ?? cell?.anchor ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
-    if (visualV2 && !cell) workbenchReturnRef.current = { rowId, pageY: window.scrollY, tableX: document.querySelector<HTMLElement>('[data-pd-id="accounts.table-scroll"]')?.scrollLeft ?? 0, focusLabel: editorReturnFocusRef.current?.getAttribute("aria-label") ?? undefined };
+    if (visualV2 && !cell) workbenchReturnRef.current = { rowId, pageY: window.scrollY, tableX: document.querySelector<HTMLElement>('[data-pd-id="accounts.table-scroll"]')?.scrollLeft ?? 0, focusLabel: activeWarning ? `warning:${activeWarning}` : editorReturnFocusRef.current?.getAttribute("aria-label") ?? undefined };
     if (cell) cellEditor.start(cell.column, cell.anchor); else cellEditor.close();
     setSelectedId(rowId);
     isCreatingDraftRef.current = false;
@@ -1086,8 +1085,7 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
     if (!visualV2) return;
     if (workflowVisible && !cellEditor.active) {
       wasPageWorkbenchOpen.current = true;
-      const frame = requestAnimationFrame(() => editorRef.current?.focus({ preventScroll: true }));
-      return () => cancelAnimationFrame(frame);
+      return;
     }
     if (!wasPageWorkbenchOpen.current) return;
     wasPageWorkbenchOpen.current = false;
@@ -1100,11 +1098,12 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
       const prior = editorReturnFocusRef.current;
       const matchingCell = [...document.querySelectorAll<HTMLElement>('td[data-ledger-row]')].find(cell => cell.dataset.ledgerRow === saved.rowId);
       const matchingAction = saved.focusLabel ? [...(matchingCell?.closest("tr")?.querySelectorAll<HTMLElement>("button[aria-label]") ?? [])].find(button => button.getAttribute("aria-label") === saved.focusLabel) : null;
-      (prior?.isConnected ? prior : matchingAction ?? matchingCell ?? document.querySelector<HTMLElement>('[data-pd-id="accounts.toolbar.add-row"]'))?.focus({ preventScroll: true });
+      const warningTrigger = saved.focusLabel?.startsWith("warning:") ? [...document.querySelectorAll<HTMLButtonElement>('[data-pd-id="accounts.table-scroll"] button[aria-controls^="ledger-warnings-"]')].find(button => button.getAttribute("aria-controls") === `ledger-warnings-${encodeURIComponent(`${profileId}:${saved.rowId}`)}`) : null;
+      (warningTrigger ?? (prior?.isConnected ? prior : matchingAction ?? matchingCell) ?? document.querySelector<HTMLElement>('[data-pd-id="accounts.toolbar.add-row"]'))?.focus({ preventScroll: true });
       workbenchReturnRef.current = null;
     });
     return () => cancelAnimationFrame(frame);
-  }, [visualV2, workflowVisible, cellEditor.active]);
+  }, [visualV2, workflowVisible, cellEditor.active, profileId]);
 
   async function handleSubmit(event?: React.FormEvent<HTMLFormElement>) {
     event?.preventDefault();
@@ -1700,7 +1699,7 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
       </LedgerFloatingCellEditor> : null}
       {workflowVisible && !cellEditor.active && typeof document !== "undefined"
         ? <LedgerWorkbenchHost visualV2={visualV2} onDismiss={() => void closeEditor()} returnFocusRef={editorReturnFocusRef} portalLegacy>
-      <section aria-label={selectedId ? "Edit account" : "Create account"} aria-modal={visualV2 ? undefined : "true"} className={visualV2 ? `${financialWorkbenchSurfaceClass} ${labStyles.entry} account-v2-workbench` : `content-panel stack workflow-editor-panel modal-panel workflow-editor-modal accounts-editor-modal ${designManagementClasses.management}`} data-pd-id={visualV2 ? "accounts.editor.workbench-surface" : "accounts.editor.dialog"} onMouseDown={(event) => event.stopPropagation()} ref={editorRef} role="dialog" tabIndex={-1}>
+      <section aria-label={selectedId ? "Edit account" : "Create account"} aria-modal={visualV2 ? undefined : "true"} className={visualV2 ? `${financialWorkbenchSurfaceClass} ${labStyles.entry} account-v2-workbench` : "content-panel stack workflow-editor-panel modal-panel workflow-editor-modal accounts-editor-modal"} data-pd-id={visualV2 ? "accounts.editor.workbench-surface" : "accounts.editor.dialog"} onMouseDown={(event) => event.stopPropagation()} ref={editorRef} role="dialog" tabIndex={-1}>
         {visualV2 ? <DesignFinancialWorkbenchHeader eyebrow="Account Workbench" title={selectedId ? formState.account || "Account" : "New Account"} context={`${profileName || "Profile"} · ${selectedId ? "Edit Account" : "Add Account"}`} closeLabel="Close account editor" onClose={() => void closeEditor()} /> : <div className="workflow-panel-header">
           <div className="stack">
             <span className="eyebrow">{selectedId ? "Edit account" : "Create account"}</span>
@@ -2052,7 +2051,7 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
               {errorMessage ? <p className="field-span-2 error-text" role="alert">{errorMessage}</p> : null}
             </form>
             </div>
-            {visualV2 ? <aside className={labStyles.calcSummary} data-pd-id="accounts.editor.summary"><h3>Account context</h3><p>{profileName || "Current Profile"}</p>{selectedRow ? <><AccountFinancialSummary account={selectedRow} /><AccountReviewButton profileId={profileId} accounts={[selectedRow]} accountId={selectedRow.account_id} accountName={selectedRow.account} /></> : <p>Select an Account and record its known access and balance evidence.</p>}</aside> : null}
+            {visualV2 ? <aside className={labStyles.calcSummary} data-pd-id="accounts.editor.summary"><h3>Account context</h3><p>{profileName || "Current Profile"}</p>{selectedRow ? <><AccountFinancialSummary account={selectedRow} /><AccountReviewButton className={labStyles.secondaryButton} profileId={profileId} accounts={[selectedRow]} accountId={selectedRow.account_id} accountName={selectedRow.account} /></> : <p>Select an Account and record its known access and balance evidence.</p>}</aside> : null}
             </DesignFinancialWorkbenchColumns>
           </div>
               <div className={visualV2 ? labStyles.entryFooter : "workflow-editor-footer"} data-pd-id="accounts.editor.footer">
@@ -2062,7 +2061,7 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
                   <span>{isSaving ? "Saving" : selectedId ? "Save" : "Create"}</span>
                 </button>
                 {selectedRow ? (
-                  <button className="button-link destructive-action" disabled={isPending || isSaving || isArchiving} onClick={() => setIsArchiveConfirmationOpen(true)} type="button">
+                  <button className={visualV2 ? `${labStyles.secondaryButton} destructive-action` : "button-link destructive-action"} disabled={isPending || isSaving || isArchiving} onClick={() => setIsArchiveConfirmationOpen(true)} type="button">
                     <span aria-hidden="true" className="material-symbols-outlined">archive</span>
                     <span>Remove from Profile</span>
                   </button>

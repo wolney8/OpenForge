@@ -174,6 +174,9 @@ test("Accounts keeps search, secondary review filters, columns and owned-row han
   await search.fill(records[0].account_id);
   const pager = page.locator('[data-pd-id="accounts.pagination.top"]');
   await expect(pager).toContainText("Showing 1–1 of 1");
+  const matchingRow = page.locator(`[data-pd-id="accounts.table-scroll"] tr:has(td[data-ledger-row="${records[0].account_id}"])`);
+  await expect(matchingRow).toHaveCount(1);
+  await expect(matchingRow).toContainText(records[0].account);
   await page.locator('[data-pd-id="accounts.toolbar.filter"]').click();
   const filters = page.getByRole("dialog", { name: "Filter accounts" });
   await expect(filters.getByRole("combobox", { name: "View" })).toBeVisible();
