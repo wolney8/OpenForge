@@ -5,13 +5,14 @@ import { createPortal } from "react-dom";
 import { ModalBoundary } from "@/components/modal-boundary";
 
 /** V2 editors use the page scroll. The pre-V2 host remains intact for rollback. */
-export function LedgerWorkbenchHost({ children, visualV2, onDismiss, backdropClassName = "modal-backdrop", returnFocusRef, portalLegacy = false }: {
+export function LedgerWorkbenchHost({ children, visualV2, onDismiss, backdropClassName = "modal-backdrop", returnFocusRef, portalLegacy = false, revealEntryFocus = false }: {
   children: ReactNode;
   visualV2: boolean;
   onDismiss: () => void;
   backdropClassName?: string;
   returnFocusRef?: RefObject<HTMLElement | null>;
   portalLegacy?: boolean;
+  revealEntryFocus?: boolean;
 }) {
   const dismiss = useEffectEvent(onDismiss);
   useEffect(() => {
@@ -23,10 +24,12 @@ export function LedgerWorkbenchHost({ children, visualV2, onDismiss, backdropCla
       const firstField = [...(workbench?.querySelectorAll<HTMLElement>('input, select, textarea') ?? [])]
         .find(field => field.getClientRects().length > 0 && !field.matches(':disabled,[readonly]') && !field.closest('[inert],[hidden],[aria-hidden="true"]'));
       const activeStage = workbench?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"], button[aria-label^="Edit "]');
-      (firstField ?? activeStage ?? workbench)?.focus({ preventScroll: true });
+      // Extra Place can enter from a lower ledger row. Reveal its initial field
+      // once; later warning focus and ordinary stage navigation own themselves.
+      (firstField ?? activeStage ?? workbench)?.focus({ preventScroll: !revealEntryFocus });
     });
     return () => cancelAnimationFrame(frame);
-  }, [visualV2]);
+  }, [visualV2, revealEntryFocus]);
   useEffect(() => {
     if (!visualV2) return;
     const onEscape = (event: KeyboardEvent) => {

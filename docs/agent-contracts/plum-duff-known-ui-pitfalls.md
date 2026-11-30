@@ -1,5 +1,9 @@
 # Plum Duff Known UI Pitfalls
 
+## CP-117 shared Review variant and page-flow table state — 2026-11-30 / #118
+
+A shared button that accepts a replacement `className` must not rely on an implicit base class for its presentation. Sportsbook's Review Account rule required both its V2 class and `button-link`, so replacing the base class collapsed the action to an unstyled browser button. Style the V2 variant on its exported class and check actual Account/Sportsbook normal, hover, focus and disabled states; leave the flag-OFF base class intact. Extra Place keeps resized column widths in the ledger owner because its table unmounts for the V2 Workbench. A lower-row entry must reveal its focused field once, while warning-specific focus and later stage movement remain independent. Regression: `cp117-fix683-685.spec.ts` and `cp117-warning-adoption.spec.ts`.
+
 ## CP-117 V2 editor focus and warning return — 2026-11-29 / #118
 
 An ordinary V2 Add/Edit entry needs focus on an enabled field after the editor mounts; parent focus effects must not steal it. A warning return cannot rely on a captured DOM element because the ledger may unmount. Store Profile, record and warning identity, then find the matching trigger after remount; if the corrected row has left a filter, do not focus another row. Selected-row paint must cover sticky identity cells without changing their positioning. Keep V2 editor classes out of the flag-OFF path and compare the actual legacy dialog geometry. Regression: `cp117-fix683-685.spec.ts`, `cp117-six-ledger.spec.ts` and rollback checks.

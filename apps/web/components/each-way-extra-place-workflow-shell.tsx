@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, type RefObject, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { Fragment, type Dispatch, type RefObject, type SetStateAction, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FinancialValue, FinancialValueReplayGroup } from "@/components/financial-value";
 import { FinancialReadValue, type FinancialReadState } from "@/components/financial-read-value";
@@ -355,6 +355,9 @@ export function EachWayExtraPlaceWorkflowShell({
   }));
   const [visibleColumns, setVisibleColumns] =
     useState<ExtraPlaceVisibleColumns>(defaultVisibleColumns);
+  // The table unmounts while the page-flow Workbench is open. Keep its resize
+  // state with the ledger owner so Edit and warning return restore the grid.
+  const [columnWidths, setColumnWidths] = useState<Record<string, number>>(ledgerColumnWidths["each-way-extra-places"]);
   const [guideDismissed, setGuideDismissed] = useState(false);
   const [loadouts, setLoadouts] = useState<QuickAddLoadout[]>([]);
   const [deleteTarget, setDeleteTarget] = useState<Row | null>(null);
@@ -1251,6 +1254,8 @@ export function EachWayExtraPlaceWorkflowShell({
       />}
       {visualV2 ? <DesignLedgerNarrowToggle expanded={mobileDetail} onToggle={() => setMobileDetail(value => !value)} /> : null}
       <ExtraPlaceTable
+        columnWidths={columnWidths}
+        setColumnWidths={setColumnWidths}
         warningRows={warningRows}
         profileName={profileName ?? profileId}
         bookmakerCatalogue={bookmakerCatalogue}
@@ -1326,7 +1331,7 @@ export function EachWayExtraPlaceWorkflowShell({
         {cellEditor.session.column === "runner" ? <DesignRunnerRaceCellFields dataPdId="extra-place.cell-editor.runner-race" runner={form.runner} race={form.race} onRunnerChange={value => { setError(""); update("runner", value); }} onRaceChange={value => { setError(""); update("race", value); }} /> : cellEditor.session.column === "date" ? <input aria-label="Date / time" className={designFloatingCellInputClass} data-pd-id="extra-place.cell-editor.date" onChange={event => { setError(""); update("placed_at", event.target.value); }} type="datetime-local" value={toDateTimeLocalValue(form.placed_at)} /> : cellEditor.session.column === "bookmaker" ? <select aria-label="Bookmaker" className={designFloatingCellInputClass} data-pd-id="extra-place.cell-editor.bookmaker" onChange={event => { setError(""); update("bookmaker", event.target.value); update("bookmaker_account", event.target.value); }} value={form.bookmaker}>{extraPlaceBookmakerOptions(accountAuthorities, form).map(option => <option key={option} value={option}>{option}</option>)}</select> : cellEditor.session.column === "stake" ? <input aria-label="E/W Stake" className={designFloatingCellInputClass} data-pd-id="extra-place.cell-editor.stake" inputMode="decimal" onChange={event => { setError(""); setForm(current => ({ ...current, each_way_stake: event.target.value })); }} pattern="[0-9]+(\\.[0-9]+)?" title="Enter a non-negative decimal stake" type="text" value={form.each_way_stake} /> : null}
       </LedgerFloatingCellEditor> : null}
       {typeof document !== "undefined" && open && !cellEditor.active
-        ? <LedgerWorkbenchHost visualV2={visualV2} onDismiss={() => void close()} backdropClassName="modal-backdrop modal-backdrop-extra-place" portalLegacy>
+        ? <LedgerWorkbenchHost visualV2={visualV2} onDismiss={() => void close()} backdropClassName="modal-backdrop modal-backdrop-extra-place" portalLegacy revealEntryFocus>
               <section
                 aria-label={
                   selectedId ? "Edit Extra Place row" : "Create Extra Place row"
@@ -1840,6 +1845,8 @@ function ExtraPlaceFilterDialog({
   );
 }
 function ExtraPlaceTable({
+  columnWidths,
+  setColumnWidths,
   warningRows,
   profileName,
   bookmakerCatalogue,
@@ -1857,6 +1864,8 @@ function ExtraPlaceTable({
   onResult,
   selectedRowId,
 }: {
+  columnWidths: Record<string, number>;
+  setColumnWidths: Dispatch<SetStateAction<Record<string, number>>>;
   warningRows: ReturnType<typeof useLedgerWarningExpansion>;
   profileName: string;
   bookmakerCatalogue: MasterAccountCatalogueRecord[];
@@ -1879,7 +1888,6 @@ function ExtraPlaceTable({
     "winLayOdds", "winLayStake", "winLiability", "placeLayOdds", "placeLayStake",
     "placeLiability", "rating", "impliedOdds", "qualLoss", "epProfit", "status", "actions",
   ] as const;
-  const [columnWidths, setColumnWidths] = useState<Record<string, number>>(ledgerColumnWidths["each-way-extra-places"]);
   const visible = (key: (typeof columns)[number]) =>
     !["backOdds", "terms", "placeOdds", "winLayOdds", "winLayStake", "winLiability", "placeLayOdds", "placeLayStake", "placeLiability", "rating", "impliedOdds"].includes(key) ||
     visibleColumns[

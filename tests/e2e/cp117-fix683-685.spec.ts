@@ -69,6 +69,160 @@ test("V2 Account Add and Edit replace the ledger with one page-flow workbench", 
   await workbench.getByRole("button", { name: "Cancel" }).click();
 });
 
+test("Account and Sportsbook Review Account actions keep their shared flat variants", async ({ page }) => {
+  await page.goto(`/profiles/${profile}/tracker/accounts`);
+  await page.locator('td[data-ledger-row="ACC-BOOK-A"]').first().click();
+  await page.locator('[data-pd-id="accounts.toolbar.open-selected"]').click();
+  const account = page.locator('[data-pd-id="accounts.editor.summary"] [data-pd-id="account.review.open"]');
+  await expect(account).toBeVisible();
+  const accountStyle = await account.evaluate(element => ({
+    height: element.getBoundingClientRect().height,
+    radius: getComputedStyle(element).borderRadius,
+    background: getComputedStyle(element).backgroundColor,
+    shadow: getComputedStyle(element).boxShadow,
+  }));
+  expect(accountStyle.height).toBeGreaterThanOrEqual(42);
+  expect(accountStyle.radius).toBe("10px");
+  expect(accountStyle.shadow).toBe("none");
+  await account.hover();
+  expect(await account.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(accountStyle.background);
+  expect(await account.evaluate(element => getComputedStyle(element).boxShadow)).toBe("none");
+  await page.keyboard.press("Tab");
+  await account.focus();
+  expect(Number.parseFloat(await account.evaluate(element => getComputedStyle(element).outlineWidth))).toBeGreaterThan(0);
+  await account.evaluate(element => { (element as HTMLButtonElement).disabled = true; });
+  expect(Number(await account.evaluate(element => getComputedStyle(element).opacity))).toBeLessThan(1);
+  await account.evaluate(element => { (element as HTMLButtonElement).disabled = false; });
+
+  await page.goto(`/profiles/${profile}/tracker/sportsbook-bets?record=CP117-CELL-001`);
+  const workbench = page.locator('[data-pd-id="sportsbook.editor.workbench-surface"]');
+  await workbench.locator('[data-pd-id="bet-workbench.stage.offer"]').click();
+  await workbench.locator('[data-pd-id="sportsbook.editor.additional-offer-details"] summary').click();
+  const sportsbook = workbench.locator('[data-pd-id="account.review.open"]');
+  await expect(sportsbook).toBeVisible();
+  const normal = await sportsbook.evaluate(element => ({
+    height: element.getBoundingClientRect().height,
+    radius: getComputedStyle(element).borderRadius,
+    background: getComputedStyle(element).backgroundColor,
+    shadow: getComputedStyle(element).boxShadow,
+  }));
+  expect(normal.height).toBeGreaterThanOrEqual(42);
+  expect(normal.radius).toBe("10px");
+  expect(normal.shadow).toBe("none");
+  await sportsbook.hover();
+  expect(await sportsbook.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(normal.background);
+  expect(await sportsbook.evaluate(element => getComputedStyle(element).boxShadow)).toBe("none");
+  await page.keyboard.press("Tab");
+  await sportsbook.focus();
+  expect(Number.parseFloat(await sportsbook.evaluate(element => getComputedStyle(element).outlineWidth))).toBeGreaterThan(0);
+
+  await page.goto(`/profiles/${profile}/tracker/sportsbook-bets`);
+  await page.locator('[data-pd-id="sportsbook.toolbar.add-row"]').click();
+  const add = page.locator('[data-pd-id="sportsbook.editor.workbench-surface"]');
+  await add.locator('[data-pd-id="sportsbook.editor.additional-offer-details"] summary').click();
+  const unavailable = add.locator('[data-pd-id="account.review.open"]');
+  await expect(unavailable).toBeDisabled();
+  const disabled = await unavailable.evaluate(element => ({
+    height: element.getBoundingClientRect().height,
+    opacity: getComputedStyle(element).opacity,
+    cursor: getComputedStyle(element).cursor,
+    shadow: getComputedStyle(element).boxShadow,
+  }));
+  expect(disabled.height).toBeGreaterThanOrEqual(42);
+  expect(Number(disabled.opacity)).toBeLessThan(1);
+  expect(disabled.cursor).toBe("not-allowed");
+  expect(disabled.shadow).toBe("none");
+  await page.evaluate(() => localStorage.setItem("openforge-theme", "light"));
+  await page.goto(`/profiles/${profile}/tracker/sportsbook-bets`);
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.locator('[data-pd-id="sportsbook.toolbar.add-row"]').click();
+  const lightWorkbench = page.locator('[data-pd-id="sportsbook.editor.workbench-surface"]');
+  await lightWorkbench.locator('[data-pd-id="sportsbook.editor.additional-offer-details"] summary').click();
+  const lightDisabled = lightWorkbench.locator('[data-pd-id="account.review.open"]');
+  await expect(lightDisabled).toBeDisabled();
+  expect(await lightDisabled.evaluate(element => getComputedStyle(element).boxShadow)).toBe("none");
+  await page.goto(`/profiles/${profile}/tracker/accounts`);
+  await page.locator('td[data-ledger-row="ACC-BOOK-A"]').first().click();
+  await page.locator('[data-pd-id="accounts.toolbar.open-selected"]').click();
+  const lightAccount = page.locator('[data-pd-id="accounts.editor.summary"] [data-pd-id="account.review.open"]');
+  await expect(lightAccount).toBeVisible();
+  expect(await lightAccount.evaluate(element => getComputedStyle(element).boxShadow)).toBe("none");
+});
+
+test("Extra Place resized widths survive ordinary and warning Workbench return", async ({ page }) => {
+  test.setTimeout(120_000);
+  const stamp = Date.now();
+  const created = await page.request.post('/api/profiles/onboarding', { data: {
+    accounts: [], display_name: `Synthetic width return ${stamp}`, profile_code: `WIDTH-${stamp}`,
+    profile_relationship: 'Personal', management_fee_percent: '0', investment_fee_percent: '0',
+    enabled_modules: ['sportsbook-bets', 'free-bets', 'cash-adjustments', 'each-way-extra-places'], quick_actions: [], setup_path: 'import', tracking_start_date: '2026-09-01',
+  } });
+  expect(created.status(), await created.text()).toBe(201);
+  const widthProfile = (await created.json()).profile.profile_id as string;
+  try {
+    for (let index = 0; index < 7; index += 1) {
+      const row = await page.request.post(`/api/profiles/${widthProfile}/each-way-extra-places`, { data: {
+        runner: `Synthetic width runner ${index + 1}`, race: `Synthetic width race ${index + 1}`,
+        calculation_provenance: 'imported_historical', imported_historical_pnl: '', status: 'Settled', result: 'Pending',
+      } });
+      expect(row.status(), await row.text()).toBe(201);
+    }
+    await page.setViewportSize({ width: 1440, height: 560 });
+    await page.goto(`/profiles/${widthProfile}/tracker/each-way-extra-places`);
+    const grid = page.locator('[data-pd-id="extra-place.table-scroll"]');
+    await expect(grid.locator('tbody tr:has(td[data-ledger-row])')).toHaveCount(7);
+    const runnerWidth = () => grid.locator('colgroup col').nth(1).evaluate(element => element.getBoundingClientRect().width);
+    const original = await runnerWidth();
+    const handle = grid.locator('th:has-text("Runner / Race") .table-column-resize-handle');
+    const rect = await handle.boundingBox();
+    expect(rect).toBeTruthy();
+    await page.mouse.move(rect!.x + rect!.width / 2, rect!.y + rect!.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(rect!.x + rect!.width / 2 + 78, rect!.y + rect!.height / 2, { steps: 4 });
+    await page.mouse.up();
+    const resized = await runnerWidth();
+    expect(resized).toBeGreaterThan(original + 40);
+    const lower = grid.locator('tbody tr:has(td[data-ledger-row])').last();
+    await lower.scrollIntoViewIfNeeded();
+    expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
+    await lower.getByRole('button', { name: /^Open / }).click();
+    const editor = page.locator('[data-pd-id="extra-place.editor.dialog"]');
+    await expect(editor).toBeVisible();
+    const focused = await editor.evaluate(element => {
+      const active = document.activeElement as HTMLElement | null;
+      const rect = active?.getBoundingClientRect();
+      return { inside: Boolean(active && element.contains(active)), top: rect?.top ?? -1, bottom: rect?.bottom ?? -1, viewport: innerHeight };
+    });
+    expect(focused.inside).toBe(true);
+    expect(focused.top).toBeGreaterThanOrEqual(0);
+    expect(focused.bottom).toBeLessThanOrEqual(focused.viewport);
+    await page.keyboard.press('Escape');
+    await expect(editor).toHaveCount(0);
+    expect(await runnerWidth()).toBeCloseTo(resized, 0);
+    await lower.getByRole('button', { name: /^Open / }).click();
+    await editor.getByRole('button', { name: 'Close Extra Place Workbench' }).click();
+    await expect(editor).toHaveCount(0);
+    expect(await runnerWidth()).toBeCloseTo(resized, 0);
+    const trigger = lower.locator('button[aria-controls^="ledger-warnings-"]');
+    await trigger.click();
+    const panel = page.locator(`[id="${await trigger.getAttribute('aria-controls')}"]`);
+    const warningScroll = await page.evaluate(() => scrollY);
+    const warningTableScroll = await grid.evaluate(element => element.scrollLeft);
+    await panel.locator('li button').first().click();
+    await expect(editor).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(editor).toHaveCount(0);
+    expect(await runnerWidth()).toBeCloseTo(resized, 0);
+    await expect(trigger).toBeFocused();
+    await expect(panel).toBeVisible();
+    expect(await page.evaluate(() => scrollY)).toBeCloseTo(warningScroll, 0);
+    expect(await grid.evaluate(element => element.scrollLeft)).toBeCloseTo(warningTableScroll, 0);
+  } finally {
+    const archived = await page.request.patch(`/api/profiles/${widthProfile}`, { data: { status: 'Archived' } });
+    expect(archived.status(), await archived.text()).toBe(200);
+  }
+});
+
 test("all twelve ledger grids paint selected identity cells and flat protected review", async ({ page }) => {
   test.setTimeout(180_000);
   for (const [module, ownedId, protectedColumn] of ledgers) {

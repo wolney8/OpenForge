@@ -61,8 +61,9 @@
 .modalFooter :global(.workflow-editor-footer-nav){grid-column:3}
 .primaryAction:global(.review-chip){min-height:42px;padding:8px 12px;border:1px solid var(--primary);border-radius:10px;background:var(--primary);color:var(--on-primary,#fff);font-weight:700}
 .primaryAction:global(.review-chip):disabled{opacity:.5;cursor:not-allowed}
-.secondaryAction:global(.button-link){align-self:start;justify-self:start;min-height:42px;padding:8px 12px;border:1px solid var(--outline-strong);border-radius:10px;background:var(--surface-container);color:var(--text);box-shadow:none;transform:none}
-.secondaryAction:global(.button-link):hover{background:var(--primary-soft);border-color:var(--primary);box-shadow:none;transform:none}
+.secondaryAction{align-self:start;justify-self:start;min-height:42px;padding:8px 12px;border:1px solid var(--outline-strong);border-radius:10px;background:var(--surface-container);color:var(--text);box-shadow:none;transform:none}
+.secondaryAction:not(:disabled):hover{background:var(--primary-soft);border-color:var(--primary);box-shadow:none;transform:none}
+.secondaryAction:disabled{opacity:.55;cursor:not-allowed;box-shadow:none;transform:none}
 .modalFrame :global(.field-control > span){color:var(--text);font-size:1rem;font-weight:650;letter-spacing:normal;text-transform:none}
 .modalFrame :global(.field-control.is-guided-next > span){color:var(--primary-strong)}
 .modalFrame :global(.field-control.is-invalid > span){color:var(--danger)}

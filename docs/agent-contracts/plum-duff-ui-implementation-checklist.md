@@ -2,6 +2,14 @@
 
 Complete this for every feature, bug fix, component, fixture-backed UI, route or page change.
 
+## PD-FIX-683 Account Review variant and Extra Place return — 2026-11-30 / #118
+
+- [x] Registered both source-review findings before editing. Reproduced the unstyled Sportsbook Review control and a focused Extra Place field above the viewport on a genuinely scrolled lower row in isolated synthetic browser tests.
+- [x] Reused the approved shared V2 secondary-action class, keeping Account's Lab button and flag-OFF's base class. Compared mounted Account and Sportsbook normal, hover, focus and disabled states; kept flat shadows and keyboard outlines.
+- [x] Lifted Extra Place resize state to the persistent ledger owner. Verified actual column geometry after ordinary Escape, Workbench close and warning return; retained Profile/record warning identity, expanded detail, scroll and focus.
+- [x] Affected browser run 19/19; web units 762/762, typecheck, build and changed-source lint passed. Source-default-OFF rollback passed 9/9 after its focused V2 entry check.
+- [ ] Owner visual acceptance and native column-reorder capability remain separate; the archived 46-case log is unavailable and the prior broad visual failures remain open.
+
 ## PD-FIX-680 Account capability evidence repair — 2026-11-27 / #70 and #82
 
 - [x] Reproduced correction/retraction meaning and offset chronology failures in isolated API tests; reproduced the missing citation link in the original Account panel's authenticated browser mount.
