@@ -45,7 +45,7 @@ import { LedgerQuickActions, type LedgerQuickAction } from "@/components/ledger-
 import { LedgerEditorTabPanel, LedgerEditorTabRail } from "@/components/ledger-editor-tabs";
 import { LedgerSettledDeleteGuard } from "@/components/ledger-settled-delete-guard";
 import { LedgerWorkbenchHost } from "@/components/ledger-workbench-host";
-import { DesignFinancialWorkbenchAside, DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchFooter, DesignFinancialWorkbenchHeader, DesignFinancialWorkbenchPageHead, financialWorkbenchHeaderClass, financialWorkbenchSurfaceClass, financialWorkbenchFieldClass, financialWorkbenchEntryClass } from "@/components/design-financial-workbench-layout";
+import { DesignFinancialWorkbenchAside, DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchFooter, DesignFinancialWorkbenchContext, DesignFinancialWorkbenchPageHead, financialWorkbenchHeaderClass, financialWorkbenchSurfaceClass, financialWorkbenchFieldClass, financialWorkbenchEntryClass } from "@/components/design-financial-workbench-layout";
 import labStyles from "@/components/design-lab-connected.module.css";
 import { TrackerRangeCard } from "@/components/tracker-range-card";
 import {
@@ -2279,7 +2279,7 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
         role="dialog"
       >
           <div className={`workflow-panel-header workflow-editor-header${visualV2 ? ` ${financialWorkbenchHeaderClass}` : ""}`} data-pd-id="cash-adjustments.editor.header">
-            {visualV2 ? <DesignFinancialWorkbenchHeader eyebrow="Cash Adjustment Workbench" title={selectedId ? "Edit Cash Adjustment" : "Add Cash Adjustment"} context={`${profileName || "Current Profile"} · ${formState.description || "New adjustment"}`} closeLabel="Close Cash Adjustment Workbench" onClose={() => void closeEditor()} disabled={isPersisting} /> : <>
+            {visualV2 ? <DesignFinancialWorkbenchContext eyebrow="Cash Adjustment Workbench" title={selectedId ? "Edit Cash Adjustment" : "Add Cash Adjustment"} context={`${profileName || "Current Profile"} · ${formState.description || "New adjustment"}`} /> : <>
             <div className="stack workflow-editor-title-stack">
             <span className="eyebrow">{selectedId ? "Edit cash adjustment" : "Create cash adjustment"}</span>
             <strong>{selectedId ?? "New cash adjustment"}</strong>

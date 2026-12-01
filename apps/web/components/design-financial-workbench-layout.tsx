@@ -41,9 +41,14 @@ export function DesignFinancialWorkbenchHeader({ eyebrow, title, context, closeL
   onClose: () => void;
   disabled?: boolean;
 }) {
-  // The page-level Cancel action owns dismissal in V2. Keep these arguments for
-  // existing ledger adapters; the connected Lab context is the visible header.
-  void closeLabel; void onClose; void disabled;
+  return <header className={styles.header} data-pd-financial-header="true">
+    <DesignFinancialWorkbenchTitle eyebrow={eyebrow} title={title} context={context} />
+    <DesignFinancialWorkbenchClose label={closeLabel} onClick={onClose} disabled={disabled} />
+  </header>;
+}
+
+/** Native V2 uses the approved page-flow context; the connected Lab retains its own header and close control. */
+export function DesignFinancialWorkbenchContext({ eyebrow, title, context }: { eyebrow: string; title: string; context: string }) {
   return <DesignBetWorkbenchContext className={styles.nativeContext} title={title} context={`${eyebrow} · ${context}`} />;
 }
 

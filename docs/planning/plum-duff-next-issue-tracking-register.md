@@ -1,5 +1,7 @@
 # Plum Duff Next Issue Tracking Register
 
+1 December 10:05 #118 source review: retain `ab5273c` and its successful six-ledger evidence. Focused 683.WB7a Account summary scroll, 683.WB7b flag-OFF Overview navigation and 683.WB5a Lab Free Bet/Casino header/close repairs now pass their synthetic browser regressions; see the [UI change register](../agent-contracts/plum-duff-ui-change-register.md). The affected V2 suite passed 14/14. Flag-OFF passed 9/10; its Notification History narrow-layout failure also occurred on untouched `ab5273c`. Owner Workbench acceptance, Account cleanup, recurrence and AI remain separate.
+
 30 November 15:30 #118 owner rejection: PD-FIX-683 complete Workbench parity was reopened as 683.WB1–WB7 in the [UI change register](../agent-contracts/plum-duff-ui-change-register.md). On 1 December, the shared composition correction was implemented and measured against the accepted Sportsbook/Lab presentation at 2048 dark, 1440 light and 390 dark. Owned and combined Add/Edit captures, focused persisted journeys, web gates and flag-OFF rollback passed on the candidate; owner Design/Interaction Acceptance remains separate. The previous bounded 8b2e Review-button and Extra Place width/focus evidence remains preserved. PD-FIX-684/685 supported repairs remain preserved. PD-FIX-686 cleanup, recurrence and AI are outside this correction.
 
 

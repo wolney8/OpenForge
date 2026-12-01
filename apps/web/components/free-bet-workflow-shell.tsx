@@ -35,7 +35,7 @@ import {
   useBookmakerCatalogue,
 } from "@/components/bookmaker-identity";
 import { EditorSection } from "@/components/editor-section";
-import { DesignFinancialOutcomeSurface, DesignFinancialWorkbenchAside, DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchFooter, DesignFinancialWorkbenchHeader, DesignFinancialWorkbenchPageHead, financialWorkbenchHeaderClass, financialWorkbenchPrimaryActionClass, financialWorkbenchSecondaryActionClass, financialWorkbenchSurfaceClass, financialWorkbenchFieldClass, financialWorkbenchEntryClass } from "@/components/design-financial-workbench-layout";
+import { DesignFinancialOutcomeSurface, DesignFinancialWorkbenchAside, DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchFooter, DesignFinancialWorkbenchContext, DesignFinancialWorkbenchPageHead, financialWorkbenchHeaderClass, financialWorkbenchPrimaryActionClass, financialWorkbenchSecondaryActionClass, financialWorkbenchSurfaceClass, financialWorkbenchFieldClass, financialWorkbenchEntryClass } from "@/components/design-financial-workbench-layout";
 import labStyles from "@/components/design-lab-connected.module.css";
 import { LedgerWorkbenchHost } from "@/components/ledger-workbench-host";
 import { EditorValidationBanner } from "@/components/editor-validation-banner";
@@ -4110,7 +4110,7 @@ export function FreeBetWorkflowShell({
         role="dialog"
       >
         <div className={`workflow-panel-header workflow-editor-header${visualV2 ? ` ${financialWorkbenchHeaderClass}` : ""}`} data-pd-id="free-bets.editor.header">
-          {visualV2 ? <DesignFinancialWorkbenchHeader context={`${profileName || "Current Profile"} · ${selectedId ? editorHeaderTitle : "Review the award, then record actual placement and settlement"}`} eyebrow="Free Bet workbench" title={selectedId ? "Edit Free Bet" : "Add Free Bet"} closeLabel="Close free-bet editor" onClose={() => void closeEditor()} disabled={isPersisting} /> : <div className="stack workflow-editor-title-stack">
+          {visualV2 ? <DesignFinancialWorkbenchContext context={`${profileName || "Current Profile"} · ${selectedId ? editorHeaderTitle : "Review the award, then record actual placement and settlement"}`} eyebrow="Free Bet workbench" title={selectedId ? "Edit Free Bet" : "Add Free Bet"} /> : <div className="stack workflow-editor-title-stack">
             <span className="eyebrow">{selectedId ? "Edit free-bet row" : "Create free-bet row"}</span>
             <strong className="workflow-header-title" title={editorHeaderFullTitle}>{editorHeaderTitle}</strong>
           </div>}

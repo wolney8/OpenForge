@@ -8,7 +8,7 @@ import { AccountFinancialSummary, AccountReviewButton } from "@/components/accou
 import { AccountCapabilityHistory } from "@/components/account-capability-history";
 import { AccountProviderIdentity } from "@/components/account-provider-identity";
 import { LedgerWorkbenchHost } from "@/components/ledger-workbench-host";
-import { DesignFinancialWorkbenchAside, DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchHeader, DesignFinancialWorkbenchPageHead, financialWorkbenchSurfaceClass } from "@/components/design-financial-workbench-layout";
+import { DesignFinancialWorkbenchAside, DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchContext, DesignFinancialWorkbenchPageHead, financialWorkbenchSurfaceClass } from "@/components/design-financial-workbench-layout";
 import { ProfileOpportunityQueue } from "@/components/profile-opportunity-queue";
 import { ConfirmationDialog } from "@/components/confirmation-dialog";
 import { FinancialValue, FinancialValueReplayRow } from "@/components/financial-value";
@@ -1714,7 +1714,7 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
         ? <LedgerWorkbenchHost visualV2={visualV2} onDismiss={() => void closeEditor()} returnFocusRef={editorReturnFocusRef} portalLegacy>
       {visualV2 ? <DesignFinancialWorkbenchPageHead dataPdId="accounts.workbench.page-head" title={selectedId ? `Edit Account · ${selectedId}` : "Add Account"} description="Review access, balances and Account history" /> : null}
       <section aria-label={selectedId ? "Edit account" : "Create account"} aria-modal={visualV2 ? undefined : "true"} className={visualV2 ? `${financialWorkbenchSurfaceClass} ${labStyles.entry} account-v2-workbench` : "content-panel stack workflow-editor-panel modal-panel workflow-editor-modal accounts-editor-modal"} data-pd-id={visualV2 ? "accounts.editor.workbench-surface" : "accounts.editor.dialog"} onMouseDown={(event) => event.stopPropagation()} ref={editorRef} role="dialog" tabIndex={-1}>
-        {visualV2 ? <DesignFinancialWorkbenchHeader eyebrow="Account Workbench" title={selectedId ? formState.account || "Account" : "New Account"} context={`${profileName || "Profile"} · ${selectedId ? "Edit Account" : "Add Account"}`} closeLabel="Close account editor" onClose={() => void closeEditor()} /> : <div className="workflow-panel-header">
+        {visualV2 ? <DesignFinancialWorkbenchContext eyebrow="Account Workbench" title={selectedId ? formState.account || "Account" : "New Account"} context={`${profileName || "Profile"} · ${selectedId ? "Edit Account" : "Add Account"}`} /> : <div className="workflow-panel-header">
           <div className="stack">
             <span className="eyebrow">{selectedId ? "Edit account" : "Create account"}</span>
             {selectedId ? <AccountProviderIdentity fallbackName={formState.account} provider={selectedProvider} /> : <strong>New account row</strong>}

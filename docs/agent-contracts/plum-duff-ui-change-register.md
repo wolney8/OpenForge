@@ -1,5 +1,17 @@
 # Plum Duff UI Change Register
 
+## 1 December 10:05 source review follow-up — PD-FIX-683.WB5/WB7 (#118)
+
+The reviewed `ab5273c` composition and its successful evidence remain intact. These three bounded source findings are corrected in the feature candidate; owner Design/Interaction Acceptance remains outstanding.
+
+| ID | Observed gap and required correction | Status |
+| --- | --- | --- |
+| 683.WB7a | Account summary had a 16px sticky offset and 850px static breakpoint instead of the Sportsbook/Lab 0px and 700px rules. | COMPLETE in candidate — removed Account overrides; synthetic browser compared computed position/top with Sportsbook at 1440px and 780px, then scrolled a long Access stage and measured the summary at viewport top. Private scrolled captures retained. |
+| 683.WB7b | Unscoped hiding of the Account Overview anchor broke flag-OFF scroll navigation. | COMPLETE in candidate — hide the anchor only in V2 and retain its legacy scroll margin. The flag-OFF browser scrolled the Account form, activated Overview, and found the visible anchor within the form viewport. The V2 first-field alignment remains covered by the affected suite. |
+| 683.WB5a | Shared header replacement removed the accepted close control from synthetic Lab Free Bet/Casino. | COMPLETE in candidate — restored the Lab header/close component and gave the five native V2 adapters a distinct page-flow context component. Browser exercised both Lab dirty-exit guards and the native Free Bet context. |
+
+Before repair, the new tests failed against untouched `ab5273c` on the Account 16px offset, hidden legacy Overview anchor and missing Lab header. After repair, the complete affected V2 browser suite passed 14/14; web units passed 762/762; typecheck and build passed; lint had zero errors and 12 existing warnings. Flag-OFF rollback passed 9/10: the sole Notification History narrow-layout geometry failure also reproduced on untouched `ab5273c` and is unrelated to these changes. Synthetic browser evidence is under ignored `data/private/evidence/cp117-fix683-685/` and `data/private/evidence/cp117-spreadsheet-integration/flag-off/`; it is not committed. The accepted six-ledger composition, capability history, warning returns, Extra Place widths/focus and PD-FIX-684/685 evidence remain in force. Manual spoken screen-reader and owner Design/Interaction Acceptance remain open.
+
 ## 30 November 15:30 owner rejection — PD-FIX-683 Workbench parity (#118)
 
 The owner rejected the complete Account Workbench and the equivalent five-ledger composition at `8b2eeb8`. Its Review-button and Extra Place width/focus evidence remains valid for those bounded repairs; it did not establish whole-Workbench parity. **The shared Workbench correction is implemented and under final verification; owner Design/Interaction Acceptance remains outstanding.** Sportsbook's current accepted Workbench and the frozen connected Lab are the presentation reference. Normal API and Account capability authority remain unchanged.

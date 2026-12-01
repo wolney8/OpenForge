@@ -370,6 +370,32 @@ test("flag OFF: all six ledgers preserve native editor activation and no floatin
   await expect(page.locator('[data-pd-id="notifications.v2.dropdown"]')).toHaveCount(0);
 });
 
+test("flag OFF: scrolled Account Overview control returns to its visible anchor", async ({ page }) => {
+  test.skip(!legacy);
+  await ready(page, "accounts");
+  await page.locator('td[data-ledger-row="ACC-BOOK-A"]').first().click();
+  const editor = page.getByRole("dialog", { name: "Edit account", exact: true });
+  await expect(editor).toBeVisible();
+  const anchor = editor.locator("#account-overview");
+  expect(await anchor.evaluate(element => getComputedStyle(element).display)).not.toBe("none");
+  const body = editor.locator(".workflow-editor-body");
+  await body.evaluate(element => { element.scrollTop = element.scrollHeight; });
+  await expect.poll(() => body.evaluate(element => element.scrollTop)).toBeGreaterThan(100);
+  const before = await body.evaluate(element => element.scrollTop);
+  await editor.locator('[data-pd-id="accounts.editor.stage.overview"]').click();
+  await expect.poll(() => body.evaluate(element => element.scrollTop)).toBeLessThan(before - 100);
+  await expect.poll(async () => {
+    const top = await anchor.evaluate(element => element.getBoundingClientRect().top);
+    const bodyTop = await body.evaluate(element => element.getBoundingClientRect().top);
+    return top - bodyTop;
+  }).toBeGreaterThanOrEqual(-1);
+  const top = await anchor.evaluate(element => element.getBoundingClientRect().top);
+  const bodyTop = await body.evaluate(element => element.getBoundingClientRect().top);
+  expect(top).toBeGreaterThanOrEqual(bodyTop - 1);
+  expect(top).toBeLessThanOrEqual(bodyTop + 90);
+  await page.screenshot({ path: "data/private/evidence/cp117-spreadsheet-integration/flag-off/account-overview-return.png" });
+});
+
 test("flag OFF: Profile directory keeps its original table and financial overview order", async ({ page }) => {
   test.skip(!legacy);
   await page.goto("/profiles");

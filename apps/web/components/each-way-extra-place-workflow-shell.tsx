@@ -41,7 +41,7 @@ import { LedgerFloatingCellEditor, useLedgerCellEditor, type LedgerCellSession }
 import { DesignRunnerRaceCellFields } from "@/components/design-runner-race-cell-fields";
 import { designFloatingCellInputClass } from "@/components/design-lab-floating-cell-editor";
 import { LedgerWorkbenchHost } from "@/components/ledger-workbench-host";
-import { DesignFinancialWorkbenchAside, DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchHeader, DesignFinancialWorkbenchPageHead, financialWorkbenchFooterClass, financialWorkbenchHeaderClass, financialWorkbenchSurfaceClass, financialWorkbenchEntryClass } from "@/components/design-financial-workbench-layout";
+import { DesignFinancialWorkbenchAside, DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchContext, DesignFinancialWorkbenchPageHead, financialWorkbenchFooterClass, financialWorkbenchHeaderClass, financialWorkbenchSurfaceClass, financialWorkbenchEntryClass } from "@/components/design-financial-workbench-layout";
 import labStyles from "@/components/design-lab-connected.module.css";
 import { QuickSelectRail, type QuickSelectChoice } from "@/components/quick-select-rail";
 import {
@@ -1349,7 +1349,7 @@ export function EachWayExtraPlaceWorkflowShell({
                   className={`workflow-panel-header workflow-editor-header${visualV2 ? ` ${financialWorkbenchHeaderClass}` : ""}`}
                   data-pd-id="extra-place.editor.header"
                 >
-                  {visualV2 ? <DesignFinancialWorkbenchHeader eyebrow="Extra Place Workbench" title={selectedId ? "Edit Extra Place" : "Add Extra Place"} context={`${profileName || "Current Profile"} · ${form.runner || "New racing opportunity"}`} closeLabel="Close Extra Place Workbench" onClose={() => void close()} /> : <>
+                  {visualV2 ? <DesignFinancialWorkbenchContext eyebrow="Extra Place Workbench" title={selectedId ? "Edit Extra Place" : "Add Extra Place"} context={`${profileName || "Current Profile"} · ${form.runner || "New racing opportunity"}`} /> : <>
                   <div className="stack workflow-editor-title-stack">
                     <span className="eyebrow">
                       {selectedId

@@ -1,5 +1,9 @@
 # Plum Duff Known UI Pitfalls
 
+## Connected Lab headers and V2 Workbench scroll — 2026-12-01 / #118
+
+A shared financial header may still serve connected Lab workbenches that own a close control and dirty-exit guard. Native V2 page-flow context needs its own adapter; replacing the shared Lab header silently removes its heading and close action. An Account aside should inherit the canonical Sportsbook summary sticky top and responsive breakpoint, including the 700–850px interval; local offsets and earlier static breakpoints create scrolled-stage drift. Scope V2-only hidden Overview anchors to V2 so the flag-OFF Account form retains its real scroll target. Regressions: `cp117-fix683-685.spec.ts` and `cp117-six-ledger.spec.ts`.
+
 ## CP-117 shared Review variant and page-flow table state — 2026-11-30 / #118
 
 A shared button that accepts a replacement `className` must not rely on an implicit base class for its presentation. Sportsbook's Review Account rule required both its V2 class and `button-link`, so replacing the base class collapsed the action to an unstyled browser button. Style the V2 variant on its exported class and check actual Account/Sportsbook normal, hover, focus and disabled states; leave the flag-OFF base class intact. Extra Place keeps resized column widths in the ledger owner because its table unmounts for the V2 Workbench. A lower-row entry must reveal its focused field once, while warning-specific focus and later stage movement remain independent. Regression: `cp117-fix683-685.spec.ts` and `cp117-warning-adoption.spec.ts`.

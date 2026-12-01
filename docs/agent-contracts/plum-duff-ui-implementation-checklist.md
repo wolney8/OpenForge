@@ -2,6 +2,13 @@
 
 Complete this for every feature, bug fix, component, fixture-backed UI, route or page change.
 
+## PD-FIX-683 bounded Workbench follow-up — 2026-12-01 / #118
+
+- [x] Registered 683.WB7a, 683.WB7b and 683.WB5a before editing; each new browser regression failed on untouched `ab5273c` for the reported symptom.
+- [x] Reused the Sportsbook sticky summary rule at 1440px and 780px on a scrolled long Account stage. Kept the legacy Overview anchor visible while V2 retains first-field alignment. Restored the connected Lab header/close and dirty-exit guard; native V2 adapters keep the accepted page-flow context.
+- [x] Synthetic affected V2 browser suite passed 14/14, web units 762/762, typecheck/build and lint with zero errors and 12 existing warnings. Flag-OFF rollback passed 9/10; the Notification History narrow-layout geometry failure also reproduced on untouched `ab5273c` and is not attributed to this correction. Private screenshots remain ignored.
+- [ ] Owner Design/Interaction Acceptance and manual spoken screen-reader verification remain separate. PD-FIX-686 cleanup, recurrence and AI are outside this batch.
+
 ## PD-FIX-683 Account Review variant and Extra Place return — 2026-11-30 / #118
 
 - [x] Registered both source-review findings before editing. Reproduced the unstyled Sportsbook Review control and a focused Extra Place field above the viewport on a genuinely scrolled lower row in isolated synthetic browser tests.

@@ -37,6 +37,78 @@ test.beforeEach(async ({ page }) => {
   await page.request.put("/api/fund-manager/preferences/selected-range", { data: { selected_range_preset: "All Dates", selected_range_custom_start: null, selected_range_custom_end: null } });
 });
 
+test("Account aside follows the Sportsbook scroll rule across the 700–850px boundary", async ({ page }) => {
+  for (const width of [1440, 780]) {
+    await page.setViewportSize({ width, height: 480 });
+    await page.goto(`/profiles/${profile}/tracker/accounts?record=ACC-BOOK-A`);
+    const editor = page.locator('[data-pd-id="accounts.editor.workbench-surface"]');
+    await expect(editor).toBeVisible();
+    await editor.locator('[data-pd-id="accounts.editor.stage.access"]').click();
+    const summary = editor.locator('[data-pd-id="accounts.editor.summary"]');
+    const accountStyle = await summary.evaluate(element => ({ position: getComputedStyle(element).position, top: getComputedStyle(element).top }));
+    await page.goto(`/profiles/${profile}/tracker/sportsbook-bets?record=CP117-CELL-001`);
+    const sportsbookSummary = page.locator('[data-pd-id="sportsbook.editor.financial-context"]');
+    const referenceStyle = await sportsbookSummary.evaluate(element => ({ position: getComputedStyle(element).position, top: getComputedStyle(element).top }));
+    expect(accountStyle, `${width}px Account summary`).toEqual(referenceStyle);
+    await page.goto(`/profiles/${profile}/tracker/accounts?record=ACC-BOOK-A`);
+    const longEditor = page.locator('[data-pd-id="accounts.editor.workbench-surface"]');
+    await longEditor.locator('[data-pd-id="accounts.editor.stage.access"]').click();
+    await page.evaluate(() => scrollTo(0, 0));
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+    const stickyRange = await longEditor.locator('[data-pd-id="accounts.editor.summary"]').evaluate(element => {
+      const aside = element.getBoundingClientRect();
+      const grid = element.parentElement!.getBoundingClientRect();
+      return { entryTop: aside.top, target: Math.min(aside.top + 25, grid.bottom - aside.height - 15) };
+    });
+    expect(stickyRange.target, `${width}px long Account stage has a sticky interval`).toBeGreaterThan(stickyRange.entryTop + 5);
+    await page.evaluate(target => scrollTo(0, target), stickyRange.target);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(stickyRange.entryTop + 5);
+    const scrolled = await longEditor.locator('[data-pd-id="accounts.editor.summary"]').evaluate(element => ({ top: element.getBoundingClientRect().top, left: element.getBoundingClientRect().left, width: element.getBoundingClientRect().width }));
+    expect(scrolled.top, `${width}px scrolled Account summary`).toBeGreaterThanOrEqual(-1);
+    expect(scrolled.top, `${width}px scrolled Account summary`).toBeLessThanOrEqual(2);
+    expect(scrolled.left).toBeGreaterThanOrEqual(0);
+    expect(scrolled.left + scrolled.width).toBeLessThanOrEqual(width + 1);
+    const evidence = "data/private/evidence/cp117-fix683-685";
+    await mkdir(evidence, { recursive: true });
+    await page.screenshot({ path: join(evidence, `account-aside-scrolled-${width}.png`) });
+  }
+});
+
+test("connected Lab Free Bet and Casino retain header close and dirty-exit behaviour", async ({ page }) => {
+  await page.goto("/design-lab");
+  await expect(page.locator('[data-pd-id="design-lab-connected.root"]')).toBeVisible();
+  await page.locator('[data-pd-id="lab.nav.freeBets"]').click();
+  await page.locator('[data-pd-id="lab.concept-add.freeBets"]').click();
+  let workbench = page.locator('[data-pd-id="lab.cp116.free-bet-workbench"]');
+  await expect(workbench.locator('[data-pd-financial-header="true"] h2')).toContainText("Free Bet");
+  await expect(workbench.getByRole("button", { name: "Close Financial Workbench" })).toBeVisible();
+  await workbench.getByRole("button", { name: "Add Split" }).click();
+  await workbench.getByRole("button", { name: "Close Financial Workbench" }).click();
+  await expect(workbench.getByRole("alertdialog", { name: "Leave Free Bet Workbench" })).toBeVisible();
+  await workbench.getByRole("button", { name: "Keep Editing" }).click();
+  await workbench.getByRole("button", { name: "Close Financial Workbench" }).click();
+  await workbench.getByRole("button", { name: "Leave With Draft Saved" }).click();
+  await expect(workbench).toHaveCount(0);
+  await page.locator('[data-pd-id="lab.nav.casino"]').click();
+  await page.locator('[data-pd-id="lab.concept-add.casino"]').click();
+  workbench = page.locator('[data-pd-id="lab.cp116.casino-workbench"]');
+  await expect(workbench.locator('[data-pd-financial-header="true"] h2')).toContainText("Casino Offer");
+  await expect(workbench.getByRole("button", { name: "Close Financial Workbench" })).toBeVisible();
+  await page.locator('[data-pd-id="lab.cp116.casino-type"]').click();
+  await page.getByRole("option", { name: "Wager To Earn Reward" }).click();
+  await workbench.getByRole("button", { name: "Close Financial Workbench" }).click();
+  await expect(workbench.getByRole("alertdialog", { name: "Leave Casino Workbench" })).toBeVisible();
+  await workbench.getByRole("button", { name: "Keep Editing" }).click();
+  await workbench.getByRole("button", { name: "Close Financial Workbench" }).click();
+  await workbench.getByRole("button", { name: "Leave With Draft Saved" }).click();
+  await expect(workbench).toHaveCount(0);
+  await page.goto(`/profiles/${profile}/tracker/free-bets`);
+  await expect(page.locator(".ledger-loading-overlay")).toHaveCount(0, { timeout: 45_000 });
+  await page.locator('[data-pd-id="free-bets.toolbar.add-row"]').click();
+  await expect(page.locator('[data-pd-id="free-bets.editor.dialog"] [data-pd-bet-workbench-context="true"]')).toBeVisible();
+  await expect(page.getByRole("button", { name: "Close Financial Workbench" })).toHaveCount(0);
+});
+
 test("Account Workbench uses the accepted page composition and actual stage panels", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/profiles/${profile}/tracker/sportsbook-bets?record=CP117-CELL-001`);
