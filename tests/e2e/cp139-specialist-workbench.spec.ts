@@ -13,7 +13,7 @@ const nativeWorkbench = (page: import("@playwright/test").Page, item: (typeof ca
   ? page.locator('[data-pd-id="sportsbook.editor.workbench-surface"]')
   : page.locator(`[data-pd-id="${item.id}.editor.dialog"]`);
 const saveAction = (editor: import("@playwright/test").Locator, item: (typeof cases)[number]) =>
-  editor.getByRole("button", { name: item.id === "sportsbook" ? /^(Save Existing Bet|Save Changes|Save Edits|Save Prospecting)$/ : /^Save$/ });
+  editor.getByRole("button", { name: item.id === "sportsbook" ? /^(Save Existing Bet|Save Changes|Save Edits|Save Prospecting)$/ : /^(Save|Save Changes)$/ });
 
 test.use({ video: "on", trace: "retain-on-failure", screenshot: "only-on-failure" });
 
@@ -38,19 +38,12 @@ for (const item of cases) for (const [width, theme] of [[1440, "light"], [900, "
     const footer = dialog.locator(`[data-pd-id="${item.id}.editor.actions"]`);
     await expect(form).toBeVisible();
     await expect(aside).toBeVisible();
-    if (item.id === "sportsbook") {
-      await expect(page.locator('[data-pd-id="sportsbook.workbench.page-head"] h1')).toBeVisible();
-      await expect(header.locator('[data-pd-financial-header="true"]')).toHaveCount(0);
-    } else {
-      await expect(header.locator('[data-pd-financial-header="true"]')).toBeVisible();
-      await expect(header.locator('[data-pd-financial-header="true"] button')).toHaveCSS("width", "44px");
-    }
+    await expect(page.locator('[data-pd-id$="workbench.page-head"] h1')).toBeVisible();
+    await expect(header.locator('[data-pd-financial-header="true"]')).toHaveCount(0);
+    await expect(header.locator('[data-pd-bet-workbench-context="true"]')).toBeVisible();
     if (item.id === "sportsbook") {
       await expect(form.locator(".sportsbook-lab-fieldset:visible > legend").first()).toHaveText("Offer");
       await expect(form.locator(".sportsbook-lab-fieldset:visible > legend").first()).toHaveCSS("font-size", "17.6px");
-    } else {
-      await expect(form.locator(".editor-section-summary").first()).toHaveCSS("text-transform", "none");
-      await expect(form.locator(".editor-section-summary").first().locator("span").first()).toHaveCSS("font-size", "19.2px");
     }
     await expect(form.locator(".field-control > input, .field-control > select").first()).toHaveCSS("border-radius", "9px");
     await expect(footer).toBeVisible();
@@ -70,13 +63,11 @@ for (const item of cases) for (const [width, theme] of [[1440, "light"], [900, "
     expect(boxes.every(Boolean)).toBe(true);
     if (width >= 900) {
       expect(boxes[1]!.x).toBeGreaterThan(boxes[0]!.x + boxes[0]!.width - 2);
-      if (item.id === "sportsbook") {
-        const pageContent = await page.locator(".ux-v2-main > .page-shell").evaluate(node => {
-          const style = getComputedStyle(node);
-          return node.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-        });
-        expect(Math.abs(boxes[2]!.width - pageContent)).toBeLessThanOrEqual(1);
-      } else expect(boxes[2]!.width).toBeLessThanOrEqual(1181);
+      const pageContent = await page.locator(".ux-v2-main > .page-shell").evaluate(node => {
+        const style = getComputedStyle(node);
+        return node.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      });
+      expect(Math.abs(boxes[2]!.width - pageContent)).toBeLessThanOrEqual(1);
     }
     else expect(boxes[1]!.y).toBeGreaterThan(boxes[0]!.y + boxes[0]!.height - 2);
     expect(boxes[2]!.x).toBeGreaterThanOrEqual(0);
@@ -123,7 +114,7 @@ for (const item of cases) {
       await expect(context).toContainText("Status");
     }
     const stages = dialog.locator(item.id === "sportsbook" ? '[data-pd-id="bet-workbench.stages"]' : '[data-pd-id="ledger-editor.tabs"]');
-    await expect(stages).toHaveClass(item.id === "sportsbook" ? /stepper/ : /stages/);
+    await expect(stages).toHaveClass(/stepper/);
     await expect(dialog.locator(item.id === "sportsbook" ? '[data-pd-id="bet-workbench.stages"] button[aria-current="step"]' : '[role="tab"][aria-current="step"]')).toHaveCount(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
     await page.screenshot({ path: info.outputPath(`${item.id}-populated-900-dark.png`) });
@@ -185,8 +176,7 @@ for (const item of cases) {
     await expect(guard).toBeVisible();
     await guard.getByRole("button", { name: "Keep editing", exact: true }).click();
     await expect(field).toHaveValue(`Synthetic unsaved ${item.id}`);
-    if (item.id === "sportsbook") await dialog.locator('[data-pd-id="sportsbook.editor.actions"]').getByRole("button", { name: "Cancel" }).click();
-    else await dialog.locator('[data-pd-financial-header="true"] button').click();
+    await dialog.locator(`[data-pd-id="${item.id}.editor.actions"]`).getByRole("button", { name: "Cancel" }).click();
     await expect(guard).toBeVisible();
     await guard.getByRole("button", { name: "Discard changes", exact: true }).click();
     await expect(dialog).toHaveCount(0);
@@ -285,11 +275,8 @@ test("Casino governed offer types expose their own conditional stages", async ({
   await expect(dialog).toHaveCount(0);
 });
 
-for (const item of [
-  { ...cases[1], labNav: "freeBets", labWorkbench: "lab.cp116.free-bet-workbench" },
-  { ...cases[2], labNav: "casino", labWorkbench: "lab.cp116.casino-workbench" },
-]) {
-  test(`${item.id} Lab and native Add workbench share the approved composition`, async ({ page }, info) => {
+for (const item of cases.slice(1)) {
+  test(`${item.id} native Add uses the accepted Sportsbook/Lab composition`, async ({ page }, info) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.addInitScript(() => {
@@ -297,36 +284,31 @@ for (const item of [
       localStorage.setItem("openforge-theme", "light");
     });
     await page.goto(authURL);
-    await page.goto("/design-lab");
-    await page.locator(`[data-pd-id="lab.nav.${item.labNav}"]`).click();
-    await page.locator(`[data-pd-id="lab.concept-add.${item.labNav}"]`).click();
-    const lab = page.locator(`[data-pd-id="${item.labWorkbench}"]`);
-    await expect(lab).toBeVisible();
-    const labHeaderClass = await lab.locator('[data-pd-financial-header="true"]').getAttribute("class");
-    const labTitleStyle = await lab.locator('[data-pd-financial-header="true"] h2').evaluate(element => ({
-      fontSize: getComputedStyle(element).fontSize,
-      lineHeight: getComputedStyle(element).lineHeight,
-      fontWeight: getComputedStyle(element).fontWeight,
-    }));
-    const labGrid = lab.locator("div[class*='columns']").first();
-    const labGridClass = await labGrid.getAttribute("class");
-    await page.screenshot({ path: info.outputPath(`${item.id}-lab-add-1440-light.png`) });
+    const measure = async (surfaceId: string, gridId: string, asideId: string, footerId: string) => page.evaluate(({ surfaceId, gridId, asideId, footerId }) => {
+      const byId = (id: string) => document.querySelector<HTMLElement>(`[data-pd-id="${id}"]`)!;
+      const frame = byId(surfaceId), grid = byId(gridId), main = grid.firstElementChild as HTMLElement;
+      const aside = byId(asideId), footer = byId(footerId);
+      const box = (element: HTMLElement) => ({ x: element.getBoundingClientRect().x, width: element.getBoundingClientRect().width,
+        background: getComputedStyle(element).backgroundColor, padding: getComputedStyle(element).padding });
+      return { theme: document.documentElement.dataset.theme, frame: box(frame), main: box(main), aside: box(aside), footer: box(footer) };
+    }, { surfaceId, gridId, asideId, footerId });
+    await page.goto("/profiles/profile-demo-001/tracker/sportsbook-bets");
+    await page.locator('[data-pd-id="sportsbook.toolbar.add-row"]').click();
+    const reference = await measure("sportsbook.editor.workbench-surface", "sportsbook.editor.workbench", "sportsbook.editor.financial-context", "sportsbook.editor.actions");
+    await page.screenshot({ path: info.outputPath(`${item.id}-reference-sportsbook-add-1440-light.png`) });
 
     await page.goto(`/profiles/profile-demo-001/tracker/${item.route}`);
-    await expect(page.locator(".ledger-loading-overlay")).toHaveCount(0, { timeout: 45_000 });
     await page.locator(`[data-pd-id="${item.add}"]`).click();
     const dialog = nativeWorkbench(page, item);
-    const nativeHeader = dialog.locator('[data-pd-financial-header="true"]');
-    await expect(nativeHeader).toHaveAttribute("class", labHeaderClass!);
-    expect(await nativeHeader.locator("h2").evaluate(element => ({
-      fontSize: getComputedStyle(element).fontSize,
-      lineHeight: getComputedStyle(element).lineHeight,
-      fontWeight: getComputedStyle(element).fontWeight,
-    }))).toEqual(labTitleStyle);
-    const realGrid = dialog.locator(`[data-pd-id="${item.id}.editor.workbench"]`);
-    await expect(realGrid).toBeVisible();
-    expect(await realGrid.getAttribute("class")).toBe(labGridClass);
-    await expect(dialog.locator(`[data-pd-id="${item.id}.editor.financial-context"]`)).toBeVisible();
+    await expect(dialog.locator('[data-pd-bet-workbench-context="true"]')).toBeVisible();
+    const actual = await measure(`${item.id}.editor.dialog`, `${item.id}.editor.workbench`, `${item.id}.editor.financial-context`, `${item.id}.editor.actions`);
+    expect(actual.theme).toBe("light");
+    for (const part of ["frame", "main", "aside", "footer"] as const) {
+      expect(Math.abs(actual[part].x - reference[part].x), `${item.id} ${part} left edge`).toBeLessThanOrEqual(2);
+      expect(Math.abs(actual[part].width - reference[part].width), `${item.id} ${part} width`).toBeLessThanOrEqual(2);
+      expect(actual[part].background, `${item.id} ${part} surface`).toBe(reference[part].background);
+      expect(actual[part].padding, `${item.id} ${part} padding`).toBe(reference[part].padding);
+    }
     await page.screenshot({ path: info.outputPath(`${item.id}-native-add-1440-light.png`) });
   });
 }

@@ -303,7 +303,7 @@ test("persisted Account, Cash and Extra Place warnings retain exact Profile and 
     if (module === "cash-adjustments") {
       const linked = page.getByLabel("Linked account");
       if (await linked.isDisabled()) {
-        const edit = page.getByRole("button", { name: "Edit cash-adjustment row" });
+        const edit = page.locator('[data-pd-id="cash-adjustments.editor.review-correction"]');
         await expect(edit).toBeFocused();
         await edit.click();
       }
@@ -330,7 +330,7 @@ test("persisted Account, Cash and Extra Place warnings retain exact Profile and 
   await cashGrid.locator('button[aria-controls^="ledger-warnings-"]').filter({ hasText: "1" }).first().click();
   await cashGrid.getByRole("button", { name: "Review Scope" }).click();
   await expect(page.locator("[data-ledger-warning-context]")).toContainText("No Scope");
-  const editScope = page.getByRole("button", { name: "Edit cash-adjustment row" });
+  const editScope = page.locator('[data-pd-id="cash-adjustments.editor.review-correction"]');
   await expect(editScope).toBeFocused();
   await editScope.click();
   await expect(page.getByLabel("Affects investment")).toBeFocused();

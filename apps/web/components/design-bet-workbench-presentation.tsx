@@ -9,12 +9,13 @@ function compactStake(value: number) {
 }
 
 /** The approved Sportsbook page workbench structure, shared by Lab and real adapters. */
-export function DesignBetWorkbenchContext({ title, context, controls }: {
+export function DesignBetWorkbenchContext({ title, context, controls, className }: {
   title: string;
   context: string;
   controls?: ReactNode;
+  className?: string;
 }) {
-  return <div className={styles.entryTop} data-pd-bet-workbench-context="true">
+  return <div className={`${styles.entryTop}${className ? ` ${className}` : ""}`} data-pd-bet-workbench-context="true">
     <div><strong>{title}</strong><p>{context}</p></div>
     {controls}
   </div>;

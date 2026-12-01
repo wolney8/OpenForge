@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AccountsWorkflowShell } from "@/components/accounts-workflow-shell";
 import { CashAdjustmentWorkflowShell } from "@/components/cash-adjustment-workflow-shell";
@@ -119,7 +118,6 @@ export default async function TrackerModulePage({
 
   return (
     <main className="page-shell stack">
-      {visualV2 && returnToCombined && module !== "sportsbook-bets" ? <Link className="button-link" data-pd-id="tracker.return-to-combined" href={returnToCombined}>Back to combined {moduleDefinition.title}</Link> : null}
       {!usesCompactHero ? (
         <section className="hero-panel stack tracker-hero">
           <span className="eyebrow">{profile.profileCode}</span>

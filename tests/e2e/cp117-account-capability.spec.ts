@@ -5,16 +5,33 @@ const authURL = process.env.OPENFORGE_CP117_AUTH_URL ?? "http://127.0.0.1:9127/"
 const route = "/profiles/profile-demo-001/tracker/accounts";
 
 test("isolated Account capability entry, correction, summary and reload", async ({ page }) => {
+  test.setTimeout(90_000);
   await page.addInitScript(() => {
     localStorage.setItem("pd-required-storage-notice", "acknowledged");
     localStorage.setItem("openforge-theme", "dark");
   });
   await page.goto(authURL);
-  await page.goto(route);
+  const suffix = Date.now().toString(36).toUpperCase();
+  const created = await page.request.post("/api/profiles/onboarding", { data: {
+    profile_relationship: "Managed subscriber", display_name: "Synthetic capability review",
+    profile_code: `CAP-REVIEW-${suffix}`, setup_path: "import", tracking_start_date: "2026-09-01",
+    management_fee_percent: "0.00", investment_fee_percent: "0.00",
+    enabled_modules: ["sportsbook-bets", "free-bets", "cash-adjustments"],
+    accounts: [], quick_actions: [],
+  } });
+  expect(created.status(), await created.text()).toBe(201);
+  const profileId = (await created.json()).profile.profile_id as string;
+  const account = await page.request.post(`/api/profiles/${profileId}/accounts`, { data: {
+    account: "Bookmaker A", type: "Bookie", status: "Active", lifecycle_status: "Active",
+    current_balance: "", channel: "Online", restrictions: [],
+  } });
+  expect(account.status(), await account.text()).toBe(201);
+  await page.goto(`/profiles/${profileId}/tracker/accounts`);
   await expect(page.locator('[data-pd-id="accounts.design-screen"]')).toBeVisible();
-  await page.getByRole("button", { name: /Edit Bookmaker A/ }).first().click();
+  await page.getByRole("button", { name: /^(Edit|Review attention for) Bookmaker A$/ }).first().click();
   const editor = page.getByRole("dialog", { name: "Edit account" });
   await expect(editor).toBeVisible();
+  await editor.locator('[data-pd-id="accounts.editor.stage.history"]').click();
   const history = editor.locator('[data-pd-id="accounts.capability.history"]');
   await history.locator("summary").click();
   await expect(history.locator('[data-pd-id="accounts.capability.summary"]')).toBeVisible();
@@ -32,10 +49,11 @@ test("isolated Account capability entry, correction, summary and reload", async 
   await citation.click();
   const cited = history.locator('[data-pd-id="accounts.capability.timeline"] li:focus');
   await expect(cited).toContainText("Synthetic Account access review");
-  await editor.getByRole("button", { name: /Close (Account Workbench|account editor)/ }).click();
+  await editor.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.reload();
-  await page.getByRole("button", { name: /Edit Bookmaker A/ }).first().click();
+  await page.getByRole("button", { name: /^(Edit|Review attention for) Bookmaker A$/ }).first().click();
   const reopened = page.getByRole("dialog", { name: "Edit account" });
+  await reopened.locator('[data-pd-id="accounts.editor.stage.history"]').click();
   const loaded = reopened.locator('[data-pd-id="accounts.capability.history"]');
   await loaded.locator("summary").click();
   await expect(loaded).toContainText("Synthetic Account access review");
@@ -84,6 +102,7 @@ for (const fixture of [
     expect(initial.status(), await initial.text()).toBe(201);
     await page.goto(`/profiles/${profileId}/tracker/accounts`);
     await page.getByRole("button", { name: /^(Edit|Review attention for) Bookmaker A$/ }).click();
+    await page.locator('[data-pd-id="accounts.editor.stage.history"]').click();
     const history = page.getByRole("dialog", { name: "Edit account" }).locator('[data-pd-id="accounts.capability.history"]');
     await history.locator("summary").click();
     await expect(history.locator('[data-pd-id="accounts.capability.timeline"]')).toContainText("Account added to this Profile.");
@@ -152,6 +171,7 @@ test("Account timeline distinguishes unavailable commission from recorded zero",
   });
   await page.goto(route);
   await page.getByRole("button", { name: /Edit Bookmaker A/ }).first().click();
+  await page.locator('[data-pd-id="accounts.editor.stage.history"]').click();
   const history = page.getByRole("dialog", { name: "Edit account" }).locator('[data-pd-id="accounts.capability.history"]');
   await history.locator("summary").click();
   const auditRows = history.locator('[data-pd-id="accounts.capability.timeline"] li:has(time)');
@@ -167,6 +187,7 @@ test("isolated Account capability failed write retains the draft for retry", asy
   await page.goto(authURL);
   await page.goto(route);
   await page.getByRole("button", { name: /Edit Bookmaker A/ }).first().click();
+  await page.locator('[data-pd-id="accounts.editor.stage.history"]').click();
   const history = page.getByRole("dialog", { name: "Edit account" }).locator('[data-pd-id="accounts.capability.history"]');
   await history.locator("summary").click();
   const form = history.locator('[data-pd-id="accounts.capability.form"]');
@@ -209,12 +230,13 @@ test("isolated Account capability UI history survives portable export and restor
   await page.goto(`/profiles/${profileId}/tracker/accounts`);
   await page.getByRole("button", { name: /^(Edit|Review attention for) Bookmaker A$/ }).click();
   const editor = page.getByRole("dialog", { name: "Edit account" });
+  await editor.locator('[data-pd-id="accounts.editor.stage.history"]').click();
   const history = editor.locator('[data-pd-id="accounts.capability.history"]');
   await history.locator("summary").click();
   await history.getByLabel("Evidence and context").fill("Synthetic portable capability evidence");
   await history.getByRole("button", { name: "Record review" }).click();
   await expect(history.getByRole("status")).toHaveText("Observation saved.");
-  await editor.getByRole("button", { name: "Close account editor" }).click();
+  await editor.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.goto(`/profiles/${profileId}/tracker/settings#import-export`);
   const [download] = await Promise.all([
     page.waitForEvent("download"),
@@ -238,6 +260,7 @@ test("isolated Account capability UI history survives portable export and restor
   expect(restoredProfile).toBeTruthy();
   await page.goto(`/profiles/${restoredProfile}/tracker/accounts`);
   await page.getByRole("button", { name: /^(Edit|Review attention for) Bookmaker A$/ }).click();
+  await page.locator('[data-pd-id="accounts.editor.stage.history"]').click();
   const restoredHistory = page.getByRole("dialog", { name: "Edit account" }).locator('[data-pd-id="accounts.capability.history"]');
   await restoredHistory.locator("summary").click();
   await expect(restoredHistory).toContainText("Synthetic portable capability evidence");

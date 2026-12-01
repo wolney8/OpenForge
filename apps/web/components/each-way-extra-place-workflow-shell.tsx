@@ -41,7 +41,7 @@ import { LedgerFloatingCellEditor, useLedgerCellEditor, type LedgerCellSession }
 import { DesignRunnerRaceCellFields } from "@/components/design-runner-race-cell-fields";
 import { designFloatingCellInputClass } from "@/components/design-lab-floating-cell-editor";
 import { LedgerWorkbenchHost } from "@/components/ledger-workbench-host";
-import { DesignFinancialWorkbenchAside, DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchHeader, financialWorkbenchFooterClass, financialWorkbenchHeaderClass, financialWorkbenchSurfaceClass } from "@/components/design-financial-workbench-layout";
+import { DesignFinancialWorkbenchAside, DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchHeader, DesignFinancialWorkbenchPageHead, financialWorkbenchFooterClass, financialWorkbenchHeaderClass, financialWorkbenchSurfaceClass, financialWorkbenchEntryClass } from "@/components/design-financial-workbench-layout";
 import labStyles from "@/components/design-lab-connected.module.css";
 import { QuickSelectRail, type QuickSelectChoice } from "@/components/quick-select-rail";
 import {
@@ -1122,7 +1122,7 @@ export function EachWayExtraPlaceWorkflowShell({
 
   return (
     <section
-      className={`${visualV2 ? "stack ledger-v2-page" : "content-panel stack"} extra-place-ledger extra-place-theme-${tableTheme}`}
+      className={`${visualV2 ? open && !cellEditor.active ? "ledger-v2-page" : "stack ledger-v2-page" : "content-panel stack"} extra-place-ledger extra-place-theme-${tableTheme}`}
       data-pd-id="extra-place.ledger"
     >
       {(!visualV2 || !open || cellEditor.active) ? <>
@@ -1332,12 +1332,13 @@ export function EachWayExtraPlaceWorkflowShell({
       </LedgerFloatingCellEditor> : null}
       {typeof document !== "undefined" && open && !cellEditor.active
         ? <LedgerWorkbenchHost visualV2={visualV2} onDismiss={() => void close()} backdropClassName="modal-backdrop modal-backdrop-extra-place" portalLegacy revealEntryFocus>
+              {visualV2 ? <DesignFinancialWorkbenchPageHead dataPdId="extra-place.workbench.page-head" title={selectedId ? `Edit Extra Place · ${selectedId}` : "Add Extra Place"} description="Review racing, placement and result evidence" /> : null}
               <section
                 aria-label={
                   selectedId ? "Edit Extra Place row" : "Create Extra Place row"
                 }
                 aria-modal={visualV2 ? undefined : "true"}
-                className={visualV2 ? `sportsbook-v2-workbench ${financialWorkbenchSurfaceClass}` : "content-panel stack workflow-editor-panel modal-panel workflow-editor-modal sportsbook-tabbed-editor-modal extra-place-editor-modal"}
+                className={visualV2 ? `sportsbook-v2-workbench ${financialWorkbenchSurfaceClass} ${financialWorkbenchEntryClass}` : "content-panel stack workflow-editor-panel modal-panel workflow-editor-modal sportsbook-tabbed-editor-modal extra-place-editor-modal"}
                 data-pd-id="extra-place.editor.dialog"
                 onClick={(event) => event.stopPropagation()}
                 ref={editorRef}
@@ -1386,10 +1387,13 @@ export function EachWayExtraPlaceWorkflowShell({
                     guidedTargetTabId={needed}
                     onActiveTabChange={(next) => setStep(next as StepId)}
                     tabs={tabs}
+                    visualV2={visualV2}
+                    financialWorkbench={visualV2}
+                    labPageWorkbench={visualV2}
                   />
                 </div>
                 <div className="workflow-editor-body">
-                  <DesignFinancialWorkbenchColumns dataPdId="extra-place.editor.columns" enabled={visualV2}>
+                  <DesignFinancialWorkbenchColumns dataPdId="extra-place.editor.columns" enabled={visualV2} footerInGrid={false}>
                   <div className={visualV2 ? labStyles.entryFields : undefined}>
                   {visualV2 && warningContext && selectedId ? <LedgerWarningContextNotice key={`${profileId}:${selectedId}:${warningContext.label}`} field={warningContext.field} instruction={warningContext.instruction} label={warningContext.label} /> : null}
                   {isGuidedAccessEnabled(guidedAccessMode) &&
@@ -1474,6 +1478,15 @@ export function EachWayExtraPlaceWorkflowShell({
                   data-pd-id="extra-place.editor.actions"
                 >
                   <div className="tracker-nav workflow-editor-footer-primary">
+                    {visualV2 ? <>
+                      <details className={labStyles.footerMore}><summary>More actions</summary>
+                        <button className={labStyles.secondaryButton} disabled={saving} onClick={() => setForm(pristine)} type="button">Revert draft</button>
+                        {selectedRow ? <button className={labStyles.dangerButton} disabled={saving} onClick={() => requestDelete(selectedRow)} type="button">Delete record</button> : null}
+                      </details>
+                      <button className={labStyles.secondaryButton} disabled={saving} onClick={() => void close()} type="button">Cancel</button>
+                      <button className={labStyles.primaryButton} disabled={saving || (accountUseBlocked && !isNotesOnlyExistingEdit)} onClick={() => void save()} type="button">{saving ? <><span aria-hidden="true" className="button-spinner" />Saving</> : selectedRow ? "Save Changes" : "Save"}</button>
+                    </> : null}
+                    {!visualV2 ? <>
                     <button
                       className={visualV2 ? labStyles.primaryButton : "modal-primary-button"}
                       disabled={saving || (accountUseBlocked && !isNotesOnlyExistingEdit)}
@@ -1513,8 +1526,9 @@ export function EachWayExtraPlaceWorkflowShell({
                       onClick={() => void close()}
                       type="button"
                     >
-                      Close
+                      {visualV2 ? "Cancel" : "Close"}
                     </button>
+                    </> : null}
                   </div>
                   {!visualV2 ? <div className="tracker-nav workflow-editor-footer-nav">
                     <button

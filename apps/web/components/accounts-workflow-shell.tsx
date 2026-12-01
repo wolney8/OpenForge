@@ -8,7 +8,7 @@ import { AccountFinancialSummary, AccountReviewButton } from "@/components/accou
 import { AccountCapabilityHistory } from "@/components/account-capability-history";
 import { AccountProviderIdentity } from "@/components/account-provider-identity";
 import { LedgerWorkbenchHost } from "@/components/ledger-workbench-host";
-import { DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchHeader, financialWorkbenchSurfaceClass } from "@/components/design-financial-workbench-layout";
+import { DesignFinancialWorkbenchAside, DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchHeader, DesignFinancialWorkbenchPageHead, financialWorkbenchSurfaceClass } from "@/components/design-financial-workbench-layout";
 import { ProfileOpportunityQueue } from "@/components/profile-opportunity-queue";
 import { ConfirmationDialog } from "@/components/confirmation-dialog";
 import { FinancialValue, FinancialValueReplayRow } from "@/components/financial-value";
@@ -477,6 +477,9 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
   const [selectedGridRowId, setSelectedGridRowId] = useState<string | null>(null);
   const [warningContext, setWarningContext] = useState<LedgerWarningTarget | null>(initialWarning ? ledgerWarningTarget("accounts", initialWarning) : null);
   const [workflowVisible, setWorkflowVisible] = useState(false);
+  const [activeAccountStage, setActiveAccountStage] = useState<"overview" | "access" | "balances" | "commission" | "history">(
+    initialWarning ? ledgerWarningTarget("accounts", initialWarning).stage === "balance" ? "balances" : "access" : "overview"
+  );
   const editorReturnFocusRef = useRef<HTMLElement | null>(null);
   const workbenchReturnRef = useRef<{ rowId: string | null; pageY: number; tableX: number; focusLabel?: string } | null>(null);
   const wasPageWorkbenchOpen = useRef(false);
@@ -950,6 +953,7 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
     }
     const activeWarning = warningLabel ?? (initialRecordId === rowId ? initialWarning : undefined);
     setWarningContext(activeWarning ? ledgerWarningTarget("accounts", activeWarning) : null);
+    setActiveAccountStage(activeWarning ? ledgerWarningTarget("accounts", activeWarning).stage === "balance" ? "balances" : "access" : "overview");
     editorReturnFocusRef.current = returnFocus ?? cell?.anchor ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     if (visualV2 && !cell) workbenchReturnRef.current = { rowId, pageY: window.scrollY, tableX: document.querySelector<HTMLElement>('[data-pd-id="accounts.table-scroll"]')?.scrollLeft ?? 0, focusLabel: activeWarning ? `warning:${activeWarning}` : editorReturnFocusRef.current?.getAttribute("aria-label") ?? undefined };
     if (cell) cellEditor.start(cell.column, cell.anchor); else cellEditor.close();
@@ -1018,6 +1022,7 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
       return;
     }
     setSelectedId(null);
+    setActiveAccountStage("overview");
     if (visualV2) workbenchReturnRef.current = { rowId: null, pageY: window.scrollY, tableX: document.querySelector<HTMLElement>('[data-pd-id="accounts.table-scroll"]')?.scrollLeft ?? 0 };
     isCreatingDraftRef.current = true;
     setWorkflowVisible(true);
@@ -1111,16 +1116,22 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
     setErrorMessage("");
     const isEditing = Boolean(selectedId);
     if(accountMoneyError(formState.current_balance)||accountMoneyError(formState.pending_withdrawal_amount)) {
-      setErrorMessage("Correct the Account money fields before saving.");return false;
+      setActiveAccountStage("balances");
+      setErrorMessage("Correct the Account money fields before saving.");
+      requestAnimationFrame(() => document.getElementById(accountMoneyError(formState.current_balance) ? "account-current-balance" : "account-pending-withdrawal")?.focus());
+      return false;
     }
     if (!isEditing && !formState.catalogue_id) {
+      setActiveAccountStage("overview");
       setErrorMessage("Select an account from the Fund Manager Account Catalogue.");
+      requestAnimationFrame(() => editorRef.current?.querySelector<HTMLSelectElement>('select[aria-label="Account"]')?.focus());
       return false;
     }
     const commissionError = formState.type === "Exchange"
       ? exchangeCommissionError(formState.commission_rate)
       : undefined;
     if (commissionError) {
+      setActiveAccountStage("commission");
       setErrorMessage(commissionError);
       requestAnimationFrame(() => {
         document.getElementById("account-commission-input")?.scrollIntoView({ block: "center" });
@@ -1135,7 +1146,9 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
       (action) => `${action.source}:${action.preset_id}` === signupOfferSourceId
     );
     if (needsSignupDefinition && !linkedSignupOffer && !signupOfferDraft.offerName.trim()) {
+      setActiveAccountStage("access");
       setErrorMessage("Enter an offer name or link an existing Account offer before saving Yes.");
+      requestAnimationFrame(() => editorRef.current?.querySelector<HTMLInputElement>('[data-pd-id="accounts.editor.signup-offer-name"]')?.focus());
       return false;
     }
     const url = isEditing
@@ -1312,7 +1325,7 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
   const opportunityQueue = <div id="profile-opportunities"><ProfileOpportunityQueue profileId={profileId} /></div>;
 
   return (
-    <section className="stack accounts-page-shell">
+    <section className={visualV2 && workflowVisible && !cellEditor.active ? "accounts-page-shell" : "stack accounts-page-shell"}>
       <StatusToast message={statusMessage} onDismiss={clearStatusMessage} />
       {(!visualV2 || !workflowVisible || cellEditor.active) ? <section
         aria-busy={isInitialLoading}
@@ -1699,6 +1712,7 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
       </LedgerFloatingCellEditor> : null}
       {workflowVisible && !cellEditor.active && typeof document !== "undefined"
         ? <LedgerWorkbenchHost visualV2={visualV2} onDismiss={() => void closeEditor()} returnFocusRef={editorReturnFocusRef} portalLegacy>
+      {visualV2 ? <DesignFinancialWorkbenchPageHead dataPdId="accounts.workbench.page-head" title={selectedId ? `Edit Account · ${selectedId}` : "Add Account"} description="Review access, balances and Account history" /> : null}
       <section aria-label={selectedId ? "Edit account" : "Create account"} aria-modal={visualV2 ? undefined : "true"} className={visualV2 ? `${financialWorkbenchSurfaceClass} ${labStyles.entry} account-v2-workbench` : "content-panel stack workflow-editor-panel modal-panel workflow-editor-modal accounts-editor-modal"} data-pd-id={visualV2 ? "accounts.editor.workbench-surface" : "accounts.editor.dialog"} onMouseDown={(event) => event.stopPropagation()} ref={editorRef} role="dialog" tabIndex={-1}>
         {visualV2 ? <DesignFinancialWorkbenchHeader eyebrow="Account Workbench" title={selectedId ? formState.account || "Account" : "New Account"} context={`${profileName || "Profile"} · ${selectedId ? "Edit Account" : "Add Account"}`} closeLabel="Close account editor" onClose={() => void closeEditor()} /> : <div className="workflow-panel-header">
           <div className="stack">
@@ -1718,16 +1732,18 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
         </div>}
           <div className={visualV2 ? "account-v2-workbench-body" : "workflow-editor-body"}>
             <nav aria-label="Account editor sections" className={visualV2 ? labStyles.stepper : "analytics-tab-list account-editor-section-nav"} data-pd-id="accounts.editor.sections">
-              {[['account-overview','Overview'],['account-access-title','Access'],['account-balances','Balances'],['account-commission','Commission'],['account-history-notes','History / Notes']].filter(([id]) => id !== 'account-commission' || resolvedAccountType === 'Exchange').map(([id,label], index) => <button className={visualV2 ? undefined : "analytics-tab"} key={id} onClick={() => document.getElementById(id)?.scrollIntoView({ block:'start', behavior:'smooth' })} type="button">{visualV2 ? <span aria-hidden="true">{index + 1}</span> : null}{label}</button>)}
+              {([['overview','Overview'],['access','Access'],['balances','Balances'],['commission','Commission'],['history','History / Notes']] as const).filter(([id]) => id !== 'commission' || resolvedAccountType === 'Exchange').map(([id,label], index) => <button aria-controls={visualV2 ? `account-editor-panel-${id}` : undefined} aria-current={visualV2 && activeAccountStage === id ? "step" : undefined} className={visualV2 ? activeAccountStage === id ? labStyles.stepActive : undefined : "analytics-tab"} data-pd-id={`accounts.editor.stage.${id}`} key={id} onClick={() => visualV2 ? setActiveAccountStage(id) : document.getElementById(id === "history" ? "account-history-notes" : id === "access" ? "account-access-title" : id === "balances" ? "account-balances" : id === "commission" ? "account-commission" : "account-overview")?.scrollIntoView({ block:'start', behavior:'smooth' })} type="button">{visualV2 ? <span aria-hidden="true">{index + 1}</span> : null}{label}</button>)}
             </nav>
             {!visualV2 && selectedRow ? (
               <><AccountFinancialSummary account={selectedRow} /><AccountReviewButton profileId={profileId} accounts={[selectedRow]} accountId={selectedRow.account_id} accountName={selectedRow.account} /></>
             ) : null}
-            <DesignFinancialWorkbenchColumns dataPdId="accounts.editor.columns" enabled={visualV2}>
+            <DesignFinancialWorkbenchColumns dataPdId="accounts.editor.columns" enabled={visualV2} footerInGrid={false}>
             <div className={visualV2 ? labStyles.entryFields : undefined}>
-            <form className="form-grid" id="profile-account-editor-form" onSubmit={(event) => void handleSubmit(event)}>
+            <form className="form-grid" id="profile-account-editor-form" noValidate={visualV2} onSubmit={(event) => void handleSubmit(event)}>
           {visualV2 && warningContext && selectedId ? <LedgerWarningContextNotice key={`${profileId}:${selectedId}:${warningContext.label}`} field={warningContext.field} instruction={warningContext.instruction} label={warningContext.label} /> : null}
-          <span aria-hidden="true" className="account-editor-section-anchor" id="account-overview" />
+          <div className="account-stage-panel form-grid" data-pd-id="accounts.editor.panel.overview" hidden={visualV2 && activeAccountStage !== "overview"} inert={visualV2 && activeAccountStage !== "overview" ? true : undefined} id="account-editor-panel-overview">
+          {visualV2 ? <h3>Overview</h3> : null}
+          <span aria-hidden="true" id="account-overview" />
           <label className="field-control">
             <span>Account</span>
             {selectedId ? (
@@ -1795,6 +1811,17 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
             <span>Type</span>
             <input aria-readonly="true" placeholder="Inherited from Account Catalogue" readOnly value={resolvedAccountType} />
           </label>
+          <label className="field-control">
+            <span>Group</span>
+            <input aria-readonly="true" readOnly value={selectedProvider?.operator_group || formState.group_name || "Inherited from account catalogue"} />
+          </label>
+          <label className="field-control">
+            <span>Platform</span>
+            <input aria-readonly="true" readOnly value={selectedProvider?.platform || formState.platform || "Inherited from account catalogue"} />
+          </label>
+          </div>
+          <div className="account-stage-panel form-grid" data-pd-id="accounts.editor.panel.access" hidden={visualV2 && activeAccountStage !== "access"} inert={visualV2 && activeAccountStage !== "access" ? true : undefined} id="account-editor-panel-access">
+          {visualV2 ? <h3>Access</h3> : null}
           <div className="field-span-2">
             <SearchableCombobox
               dataPdId="accounts.editor.access-channels"
@@ -1869,7 +1896,7 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
               </label> : null}
               {!signupOfferSourceId ? (
               <div className="form-grid">
-                <label className="field-control"><span>Offer name</span><input maxLength={80} onChange={(event) => setSignupOfferDraft((current) => ({ ...current, offerName: event.target.value }))} value={signupOfferDraft.offerName} /></label>
+                <label className="field-control"><span>Offer name</span><input data-pd-id="accounts.editor.signup-offer-name" maxLength={80} onChange={(event) => setSignupOfferDraft((current) => ({ ...current, offerName: event.target.value }))} value={signupOfferDraft.offerName} /></label>
                 <label className="field-control"><span>Offer type</span><input maxLength={120} onChange={(event) => setSignupOfferDraft((current) => ({ ...current, offerType: event.target.value }))} value={signupOfferDraft.offerType} /></label>
                 <label className="field-control"><span>Qualifying requirement</span><input maxLength={240} onChange={(event) => setSignupOfferDraft((current) => ({ ...current, qualifyingRequirement: event.target.value }))} value={signupOfferDraft.qualifyingRequirement} /></label>
                 <label className="field-control"><span>Reward / Free Bet value</span><FinancialTextInput ariaLabel="Signup opportunity reward value" dataPdId="accounts.editor.signup-reward" id="account-signup-reward" onBlur={() => setSignupOfferDraft((current) => ({ ...current, rewardValue: normalizedFinancialInput(current.rewardValue) }))} onChange={(value) => setSignupOfferDraft((current) => ({ ...current, rewardValue: value }))} value={signupOfferDraft.rewardValue} /></label>
@@ -1880,31 +1907,6 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
               ) : <p className="field-support-text">The selected definition will be linked to this Profile and added to the Opportunity Queue.</p>}
             </fieldset> : null}
           </section> : null}
-          {formState.type === "Exchange" ? (
-            <label className="field-control" id="account-commission">
-              <span>Base commission</span>
-              <input
-                aria-describedby={exchangeCommissionError(formState.commission_rate) ? "account-commission-error" : undefined}
-                aria-invalid={Boolean(exchangeCommissionError(formState.commission_rate))}
-                aria-label="Base Exchange commission"
-                id="account-commission-input"
-                inputMode="decimal"
-                max="1"
-                min="0"
-                onChange={(event) =>
-                  setFormState((current) => ({
-                    ...current,
-                    commission_rate: event.target.value,
-                  }))
-                }
-                placeholder="0.02"
-                step="0.001"
-                type="number"
-                value={formState.commission_rate}
-              />
-              {exchangeCommissionError(formState.commission_rate) ? <span className="field-validation-text" id="account-commission-error" role="alert">{exchangeCommissionError(formState.commission_rate)}</span> : <span className="field-support-text">Leave blank when the base commission is not yet authoritative.</span>}
-            </label>
-          ) : null}
           {!isBankAccount ? <section className="field-span-2 account-editor-choice-section" aria-labelledby="account-restrictions-title">
             <span className="field-label" id="account-restrictions-title">Restrictions</span>
             <div className="review-chip-row account-restriction-choices" role="group" aria-label="Account restrictions">
@@ -1969,6 +1971,37 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
               <p className="field-support-text">No configured offer actions currently target this account.</p>
             )}
           </section> : null}
+          </div>
+          <div className="account-stage-panel form-grid" data-pd-id="accounts.editor.panel.commission" hidden={visualV2 && activeAccountStage !== "commission"} inert={visualV2 && activeAccountStage !== "commission" ? true : undefined} id="account-editor-panel-commission">
+          {visualV2 ? <h3>Commission</h3> : null}
+          {formState.type === "Exchange" ? (
+            <label className="field-control" id="account-commission">
+              <span>Base commission</span>
+              <input
+                aria-describedby={exchangeCommissionError(formState.commission_rate) ? "account-commission-error" : undefined}
+                aria-invalid={Boolean(exchangeCommissionError(formState.commission_rate))}
+                aria-label="Base Exchange commission"
+                id="account-commission-input"
+                inputMode="decimal"
+                max="1"
+                min="0"
+                onChange={(event) =>
+                  setFormState((current) => ({
+                    ...current,
+                    commission_rate: event.target.value,
+                  }))
+                }
+                placeholder="0.02"
+                step="0.001"
+                type="number"
+                value={formState.commission_rate}
+              />
+              {exchangeCommissionError(formState.commission_rate) ? <span className="field-validation-text" id="account-commission-error" role="alert">{exchangeCommissionError(formState.commission_rate)}</span> : <span className="field-support-text">Leave blank when the base commission is not yet authoritative.</span>}
+            </label>
+          ) : null}
+          </div>
+          <div className="account-stage-panel form-grid" data-pd-id="accounts.editor.panel.balances" hidden={visualV2 && activeAccountStage !== "balances"} inert={visualV2 && activeAccountStage !== "balances" ? true : undefined} id="account-editor-panel-balances">
+          {visualV2 ? <h3>Balances</h3> : null}
           <section className="field-span-2 form-grid account-editor-section" id="account-balances" aria-label="Balances">
           <label className="field-control">
             <span>Current balance</span>
@@ -2025,17 +2058,12 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
             </select>
           </label>
           </section>
-          <label className="field-control">
-            <span>Group</span>
-            <input aria-readonly="true" readOnly value={selectedProvider?.operator_group || formState.group_name || "Inherited from account catalogue"} />
-          </label>
-          <label className="field-control">
-            <span>Platform</span>
-            <input aria-readonly="true" readOnly value={selectedProvider?.platform || formState.platform || "Inherited from account catalogue"} />
-          </label>
+          </div>
+          <div className="account-stage-panel form-grid" data-pd-id="accounts.editor.panel.history" hidden={visualV2 && activeAccountStage !== "history"} inert={visualV2 && activeAccountStage !== "history" ? true : undefined} id="account-editor-panel-history">
+          {visualV2 ? <h3>History / Notes</h3> : null}
           <section className="field-span-2 stack-tight account-editor-section" id="account-history-notes" aria-label="History and notes">
             {selectedId ? process.env.NEXT_PUBLIC_OPENFORGE_ACCOUNT_CAPABILITY_HISTORY_ENABLED === "true"
-              ? <AccountCapabilityHistory accountId={selectedId} key={selectedId} profileId={profileId} />
+              ? <AccountCapabilityHistory accountId={selectedId} key={selectedId} profileId={profileId} visualV2={visualV2} />
               : <AccountHistory accountId={selectedId} profileId={profileId} /> : null}
             <label className="field-control">
               <span>Notes</span>
@@ -2048,26 +2076,47 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
               />
             </label>
           </section>
+          </div>
               {errorMessage ? <p className="field-span-2 error-text" role="alert">{errorMessage}</p> : null}
             </form>
             </div>
-            {visualV2 ? <aside className={labStyles.calcSummary} data-pd-id="accounts.editor.summary"><h3>Account context</h3><p>{profileName || "Current Profile"}</p>{selectedRow ? <><AccountFinancialSummary account={selectedRow} /><AccountReviewButton className={labStyles.secondaryButton} profileId={profileId} accounts={[selectedRow]} accountId={selectedRow.account_id} accountName={selectedRow.account} /></> : <p>Select an Account and record its known access and balance evidence.</p>}</aside> : null}
+            {visualV2 ? <DesignFinancialWorkbenchAside dataPdId="accounts.editor.summary" title="Account context" facts={selectedRow ? [
+              { label: "Profile", value: profileName || "Current Profile" },
+              { label: "Status", value: selectedRow.status },
+              { label: "Type", value: selectedRow.type },
+              { label: "Current balance", value: <FinancialValue value={accountMoneyDisplayValue(selectedRow.current_balance)} /> },
+              { label: "Pending withdrawal", value: <FinancialValue value={accountMoneyDisplayValue(selectedRow.pending_withdrawal_amount)} /> },
+              { label: "Cash total", value: selectedRow.counts_in_cash_total ? "Included" : "Excluded" },
+              { label: "Last update", value: selectedRow.last_balance_update ? formatDisplayDate(selectedRow.last_balance_update) : "Not recorded" },
+            ] : [{ label: "Profile", value: profileName || "Current Profile" }]}>
+              {selectedRow ? <AccountReviewButton className={labStyles.secondaryButton} profileId={profileId} accounts={[selectedRow]} accountId={selectedRow.account_id} accountName={selectedRow.account} /> : <p>Select an Account and record its known access and balance evidence.</p>}
+            </DesignFinancialWorkbenchAside> : null}
             </DesignFinancialWorkbenchColumns>
           </div>
               <div className={visualV2 ? labStyles.entryFooter : "workflow-editor-footer"} data-pd-id="accounts.editor.footer">
                 <div className="workflow-editor-footer-primary">
+                {visualV2 ? (
+                  <>
+                    <details className={labStyles.footerMore}>
+                      <summary>More actions</summary>
+                      <button className={labStyles.secondaryButton} disabled={isPending || isSaving || isArchiving} onClick={handleResetForm} type="button">Revert draft</button>
+                      {selectedRow ? <button className={labStyles.dangerButton} disabled={isPending || isSaving || isArchiving} onClick={() => setIsArchiveConfirmationOpen(true)} type="button">Remove from Profile</button> : null}
+                    </details>
+                    <button className={labStyles.secondaryButton} disabled={isPending || isSaving || isArchiving} onClick={() => void closeEditor()} type="button">Cancel</button>
+                  </>
+                ) : null}
                 <button className={visualV2 ? labStyles.primaryButton : "modal-primary-button"} disabled={isPending || isSaving || isArchiving || Boolean(accountMoneyError(formState.current_balance)) || Boolean(accountMoneyError(formState.pending_withdrawal_amount))} form="profile-account-editor-form" type="submit">
                   {isSaving ? <span aria-hidden="true" className="button-spinner" /> : null}
                   <span>{isSaving ? "Saving" : selectedId ? "Save" : "Create"}</span>
                 </button>
-                {selectedRow ? (
+                {!visualV2 && selectedRow ? (
                   <button className={visualV2 ? `${labStyles.secondaryButton} destructive-action` : "button-link destructive-action"} disabled={isPending || isSaving || isArchiving} onClick={() => setIsArchiveConfirmationOpen(true)} type="button">
                     <span aria-hidden="true" className="material-symbols-outlined">archive</span>
                     <span>Remove from Profile</span>
                   </button>
                 ) : null}
-                <button className={visualV2 ? labStyles.secondaryButton : "review-chip"} disabled={isPending || isSaving || isArchiving} onClick={handleResetForm} type="button">Revert</button>
-                <button className={visualV2 ? labStyles.secondaryButton : "review-chip"} disabled={isPending || isSaving || isArchiving} onClick={() => void closeEditor()} type="button">Cancel</button>
+                {!visualV2 ? <button className="review-chip" disabled={isPending || isSaving || isArchiving} onClick={handleResetForm} type="button">Revert</button> : null}
+                {!visualV2 ? <button className="review-chip" disabled={isPending || isSaving || isArchiving} onClick={() => void closeEditor()} type="button">Cancel</button> : null}
                 </div>
               </div>
       </section>

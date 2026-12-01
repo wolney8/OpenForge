@@ -93,7 +93,7 @@ function safeSourceLink(value: string): string | null {
   catch { return null; }
 }
 
-export function AccountCapabilityHistory({ accountId, profileId }: { accountId: string; profileId: string }) {
+export function AccountCapabilityHistory({ accountId, profileId, visualV2 = false }: { accountId: string; profileId: string; visualV2?: boolean }) {
   const [history, setHistory] = useState<History | null>(null);
   const originalExact = useRef({ observed: "", effective: "" });
   const [draft, setDraft] = useState<Draft>(emptyDraft);
@@ -174,7 +174,7 @@ export function AccountCapabilityHistory({ accountId, profileId }: { accountId: 
     });
   }
 
-  return <details className="content-subpanel stack-tight financial-history-panel" data-pd-id="accounts.capability.history" onToggle={event => { if (event.currentTarget.open) void load(); }}>
+  return <details className={visualV2 ? "account-capability-workbench" : "content-subpanel stack-tight financial-history-panel"} data-pd-id="accounts.capability.history" onToggle={event => { if (event.currentTarget.open) void load(); }}>
     <summary>Capability history and review {history ? <span className="table-chip">{history.entries.length}</span> : null}</summary>
     {loading ? <LedgerLoadingIndicator label="Loading Account capability history" /> : null}
     {error ? <p className="field-validation-text" role="alert">{error} {history ? <button className="review-chip" onClick={() => void load(true)} type="button">Refresh</button> : null}</p> : null}

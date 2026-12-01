@@ -23,7 +23,8 @@ import {
   useBookmakerCatalogue,
 } from "@/components/bookmaker-identity";
 import { EditorSection } from "@/components/editor-section";
-import { DesignFinancialOutcomeSurface, DesignFinancialWorkbenchAside, DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchFooter, DesignFinancialWorkbenchHeader, financialWorkbenchHeaderClass, financialWorkbenchPrimaryActionClass, financialWorkbenchSurfaceClass } from "@/components/design-financial-workbench-layout";
+import { DesignFinancialOutcomeSurface, DesignFinancialWorkbenchAside, DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchFooter, DesignFinancialWorkbenchHeader, DesignFinancialWorkbenchPageHead, financialWorkbenchHeaderClass, financialWorkbenchPrimaryActionClass, financialWorkbenchSecondaryActionClass, financialWorkbenchSurfaceClass, financialWorkbenchFieldClass, financialWorkbenchEntryClass } from "@/components/design-financial-workbench-layout";
+import labStyles from "@/components/design-lab-connected.module.css";
 import { LedgerWorkbenchHost } from "@/components/ledger-workbench-host";
 import { EditorValidationBanner } from "@/components/editor-validation-banner";
 import { FinancialValue, FinancialValueReplayRow } from "@/components/financial-value";
@@ -3729,7 +3730,7 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
   );
 
   return (
-    <section className="stack">
+    <section className={visualV2 && workflowVisible && !cellEditor.active ? undefined : "stack"}>
       {feeReviewContext ? (
         <FeeReviewResolutionBanner
           context={feeReviewContext}
@@ -4294,18 +4295,19 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
       </LedgerFloatingCellEditor> : null}
       {workflowVisible && !cellEditor.active ? (
         <LedgerWorkbenchHost visualV2={visualV2} onDismiss={() => void closeEditor()}>
+      {visualV2 ? <DesignFinancialWorkbenchPageHead dataPdId="casino-offers.workbench.page-head" title={selectedId ? `Edit Casino Offer · ${selectedId}` : "Add Casino Offer"} description="Review offer, wagering, reward and settlement evidence" /> : null}
       <section
         aria-label={selectedId ? "Edit casino row" : "Create casino row"}
         aria-busy={isPersisting}
         aria-modal={visualV2 ? undefined : "true"}
-        className={visualV2 ? `sportsbook-v2-workbench ${financialWorkbenchSurfaceClass}` : "content-panel stack workflow-editor-panel modal-panel workflow-editor-modal casino-tabbed-editor-modal"}
+        className={visualV2 ? `sportsbook-v2-workbench ${financialWorkbenchSurfaceClass} ${financialWorkbenchEntryClass}` : "content-panel stack workflow-editor-panel modal-panel workflow-editor-modal casino-tabbed-editor-modal"}
         data-pd-id="casino-offers.editor.dialog"
         onClick={(event) => event.stopPropagation()}
         ref={editorRef}
         role="dialog"
       >
         <div className={`workflow-panel-header workflow-editor-header${visualV2 ? ` ${financialWorkbenchHeaderClass}` : ""}`} data-pd-id="casino-offers.editor.header">
-          {visualV2 ? <DesignFinancialWorkbenchHeader context={selectedId ? editorHeaderTitle : "Offer setup · record wagering, reward and settlement separately"} eyebrow="Casino workbench" title={selectedId ? "Edit Casino Offer" : "Add Casino Offer"} closeLabel="Close casino editor" onClose={() => void closeEditor()} disabled={isPersisting} /> : <div className="stack workflow-editor-title-stack">
+          {visualV2 ? <DesignFinancialWorkbenchHeader context={`${profileName || "Current Profile"} · ${selectedId ? editorHeaderTitle : "Offer setup · record wagering, reward and settlement separately"}`} eyebrow="Casino workbench" title={selectedId ? "Edit Casino Offer" : "Add Casino Offer"} closeLabel="Close casino editor" onClose={() => void closeEditor()} disabled={isPersisting} /> : <div className="stack workflow-editor-title-stack">
             <span className="eyebrow">{selectedId ? "Edit casino row" : "Create casino row"}</span>
             <strong className="workflow-header-title" title={editorHeaderFullTitle}>{editorHeaderTitle}</strong>
           </div>}
@@ -4390,6 +4392,7 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
           <LedgerEditorTabRail
             activeTabId={safeActiveEditorTabId}
             financialWorkbench={visualV2}
+            labPageWorkbench={visualV2}
             ariaLabel="Casino editor sections"
             guidedTargetTabId={guidedEntryVisible ? guidedEntryTargetTabId : null}
             onActiveTabChange={(tabId) => activateCasinoEditorTab(tabId as CasinoEditorTabId)}
@@ -4398,7 +4401,7 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
           />
         </div>
         <div className="workflow-editor-body">
-        {guidedEntryVisible ? (
+        {!visualV2 && (guidedEntryVisible ? (
           <section
             aria-label="Casino guided entry"
             className={`guided-entry-banner guided-entry-banner-${safeGuidedEntry.state}`}
@@ -4433,8 +4436,8 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
           >
             Show guide
           </button>
-        ) : null}
-        {initialRecordId === selectedId && !hasResolvedCasinoValue ? (
+        ) : null)}
+        {!visualV2 && initialRecordId === selectedId && !hasResolvedCasinoValue ? (
           <EditorValidationBanner
             dismissKey={`casino-fee-review-final-value:${selectedId ?? "unknown"}`}
             id="casino-offer.editor.fee-review-final-value"
@@ -4443,7 +4446,44 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
           />
         ) : null}
         <DesignFinancialWorkbenchColumns dataPdId="casino-offers.editor.workbench" enabled={visualV2}>
-        <form className="form-grid" onSubmit={(event) => void handleSubmit(event)}>
+        <form className={visualV2 ? `form-grid ${financialWorkbenchFieldClass}` : "form-grid"} data-pd-native-workbench-fields={visualV2 ? "true" : undefined} id="casino-workbench-form" onSubmit={(event) => void handleSubmit(event)}>
+        {visualV2 && initialRecordId === selectedId && !hasResolvedCasinoValue ? <EditorValidationBanner dismissKey={`casino-fee-review-final-value:${selectedId ?? "unknown"}`} id="casino-offer.editor.fee-review-final-value" message="Select Edit, then enter the confirmed Net Result in Settlement." title="Final value required" /> : null}
+        {visualV2 && (guidedEntryVisible ? (
+          <section
+            aria-label="Casino guided entry"
+            className={`guided-entry-banner guided-entry-banner-${safeGuidedEntry.state}`}
+            data-pd-id="casino-offers.guided-entry"
+            key={`${safeGuidedEntry.state}:${safeGuidedEntry.nextRequiredField ?? "none"}:${guidedEntryActionMessage}`}
+            role="status"
+          >
+            <button className="guided-entry-action" onClick={focusGuidedEntryTarget} type="button">
+              <span className="eyebrow">
+                {safeGuidedEntry.state === "review_required" ? "Review required" : "Next required"}
+              </span>
+              <strong id={guidedEntryMessageId}>{renderGuidedEntryInstruction()}</strong>
+            </button>
+            <button
+              aria-label="Dismiss casino guided entry"
+              className="icon-button guided-entry-dismiss"
+              onClick={() => setGuidedEntryDismissed(true)}
+              title="Dismiss guided entry"
+              type="button"
+            >
+              <span aria-hidden="true" className="material-symbols-outlined">
+                close
+              </span>
+            </button>
+          </section>
+        ) : guidedAccessEnabled && guidedEntryDismissed && safeGuidedEntry.state !== "complete" ? (
+          <button
+            className="button-link guided-entry-restore"
+            data-pd-id="casino-offers.guided-entry.restore"
+            onClick={() => setGuidedEntryDismissed(false)}
+            type="button"
+          >
+            Show guide
+          </button>
+        ) : null)}
             {visualV2 && warningContext && selectedId ? <LedgerWarningContextNotice key={`${profileId}:${selectedId}:${warningContext.label}`} field={warningContext.field} instruction={warningContext.instruction} label={warningContext.label} /> : null}
           <LedgerEditorTabPanel activeTabId={safeActiveEditorTabId} tabId="setup">
           <EditorSection visualV2={visualV2}
@@ -5745,7 +5785,7 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
           </EditorSection>
           </LedgerEditorTabPanel>
           ) : null}
-          <DesignFinancialWorkbenchFooter className="field-span-2 workflow-editor-footer" data-pd-id="casino-offers.editor.actions" enabled={visualV2}>
+          <DesignFinancialWorkbenchFooter className="field-span-2 workflow-editor-footer" data-pd-id="casino-offers.editor.actions" enabled={visualV2} portalToGrid={visualV2}>
             {visualV2 && errorMessage ? <p className="field-validation-text" data-pd-id="casino-offers.editor.save-error" role="alert">{errorMessage}</p> : null}
             {selectedId && settledDeleteGuardRowId === selectedId ? (
               <LedgerSettledDeleteGuard
@@ -5766,6 +5806,17 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
               />
             ) : null}
             <div className="tracker-nav workflow-editor-footer-primary">
+              {visualV2 ? <>
+                {!isSettledReadOnly ? <details className={labStyles.footerMore}><summary>More actions</summary>
+                  {quickAddReturnValues && !selectedId ? <button className={labStyles.secondaryButton} disabled={isPersisting} onClick={returnToFreeSpinsQuickAdd} type="button">Back To Quick Add</button> : null}
+                  <button className={labStyles.secondaryButton} disabled={isPersisting} onClick={handleResetForm} type="button">Revert draft</button>
+                  {settledEditEnabled ? <button className={labStyles.secondaryButton} disabled={isPersisting} onClick={handleCancelSettledEdit} type="button">Cancel correction</button> : null}
+                  {selectedId ? <button className={labStyles.dangerButton} disabled={isPersisting} onClick={() => void handleDeleteSelectedRow()} type="button">Delete record</button> : null}
+                </details> : null}
+                <button className={labStyles.secondaryButton} disabled={isPersisting} onClick={() => void closeEditor()} type="button">Cancel</button>
+                {!isSettledReadOnly ? <button className={labStyles.primaryButton} disabled={isPending || isPersisting || !isDirty} form="casino-workbench-form" type="submit">{isPending || isPersisting ? <span aria-hidden="true" className="button-spinner" /> : null}{isPending || isPersisting ? "Saving" : settledEditEnabled ? "Save Edits" : selectedId ? "Save Changes" : "Save"}</button> : null}
+              </> : null}
+              {!visualV2 && <>
               {quickAddReturnValues && !selectedId ? (
                 <button
                   className="review-chip"
@@ -5784,14 +5835,15 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
                   onClick={() => void closeEditor()}
                   type="button"
                 >
-                  Close
+                  {visualV2 ? "Cancel" : "Close"}
                 </button>
               ) : (
                 <>
+                  {visualV2 ? <button className={financialWorkbenchSecondaryActionClass} disabled={isPersisting} onClick={() => void closeEditor()} type="button">Cancel</button> : null}
                   <button
                     className={`review-chip${visualV2 ? ` ${financialWorkbenchPrimaryActionClass}` : " review-chip-copy"}`}
                     disabled={isPending || isPersisting || !isDirty}
-                    type="submit"
+                    form={visualV2 ? "casino-workbench-form" : undefined} type="submit"
                   >
                     {isPending || isPersisting ? <span aria-hidden="true" className="button-spinner" /> : null}
                     {isPending || isPersisting ? "Saving" : settledEditEnabled ? "Save Edits" : "Save"}
@@ -5822,8 +5874,9 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
                   </button>
                 </>
               )}
+              </>}
             </div>
-            <div
+            {!visualV2 ? <div
               aria-label="Casino editor footer tab navigation"
               className="tracker-nav workflow-editor-footer-nav"
               data-pd-id="casino-offers.editor.footer-tab-actions"
@@ -5853,7 +5906,7 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
               >
                 Next
               </button>
-            </div>
+            </div> : null}
           </DesignFinancialWorkbenchFooter>
         </form>
         {visualV2 ? <DesignFinancialWorkbenchAside dataPdId="casino-offers.editor.financial-context" title="Financial Position" facts={[

@@ -35,7 +35,8 @@ import {
   useBookmakerCatalogue,
 } from "@/components/bookmaker-identity";
 import { EditorSection } from "@/components/editor-section";
-import { DesignFinancialOutcomeSurface, DesignFinancialWorkbenchAside, DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchFooter, DesignFinancialWorkbenchHeader, financialWorkbenchHeaderClass, financialWorkbenchPrimaryActionClass, financialWorkbenchSurfaceClass } from "@/components/design-financial-workbench-layout";
+import { DesignFinancialOutcomeSurface, DesignFinancialWorkbenchAside, DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchFooter, DesignFinancialWorkbenchHeader, DesignFinancialWorkbenchPageHead, financialWorkbenchHeaderClass, financialWorkbenchPrimaryActionClass, financialWorkbenchSecondaryActionClass, financialWorkbenchSurfaceClass, financialWorkbenchFieldClass, financialWorkbenchEntryClass } from "@/components/design-financial-workbench-layout";
+import labStyles from "@/components/design-lab-connected.module.css";
 import { LedgerWorkbenchHost } from "@/components/ledger-workbench-host";
 import { EditorValidationBanner } from "@/components/editor-validation-banner";
 import { FinancialValue, FinancialValueReplayRow } from "@/components/financial-value";
@@ -3431,7 +3432,7 @@ export function FreeBetWorkflowShell({
   );
 
   return (
-    <section className="stack">
+    <section className={visualV2 && workflowVisible && !cellEditor.active ? undefined : "stack"}>
       {feeReviewContext ? (
         <FeeReviewResolutionBanner
           context={feeReviewContext}
@@ -4097,18 +4098,19 @@ export function FreeBetWorkflowShell({
       </LedgerFloatingCellEditor> : null}
       {workflowVisible && !cellEditor.active ? (
         <LedgerWorkbenchHost visualV2={visualV2} onDismiss={() => void closeEditor()}>
+      {visualV2 ? <DesignFinancialWorkbenchPageHead dataPdId="free-bets.workbench.page-head" title={selectedId ? `Edit Free Bet · ${selectedId}` : "Add Free Bet"} description="Review the award, placement and settlement evidence" /> : null}
       <section
         aria-label={selectedId ? "Edit free-bet row" : "Create free-bet row"}
         aria-busy={isPersisting}
         aria-modal={visualV2 ? undefined : "true"}
-        className={visualV2 ? `sportsbook-v2-workbench ${financialWorkbenchSurfaceClass}` : "content-panel stack workflow-editor-panel modal-panel workflow-editor-modal"}
+        className={visualV2 ? `sportsbook-v2-workbench ${financialWorkbenchSurfaceClass} ${financialWorkbenchEntryClass}` : "content-panel stack workflow-editor-panel modal-panel workflow-editor-modal"}
         data-pd-id="free-bets.editor.dialog"
         onClick={(event) => event.stopPropagation()}
         ref={editorRef}
         role="dialog"
       >
         <div className={`workflow-panel-header workflow-editor-header${visualV2 ? ` ${financialWorkbenchHeaderClass}` : ""}`} data-pd-id="free-bets.editor.header">
-          {visualV2 ? <DesignFinancialWorkbenchHeader context={selectedId ? editorHeaderTitle : "Review the award, then record actual placement and settlement"} eyebrow="Free Bet workbench" title={selectedId ? "Edit Free Bet" : "Add Free Bet"} closeLabel="Close free-bet editor" onClose={() => void closeEditor()} disabled={isPersisting} /> : <div className="stack workflow-editor-title-stack">
+          {visualV2 ? <DesignFinancialWorkbenchHeader context={`${profileName || "Current Profile"} · ${selectedId ? editorHeaderTitle : "Review the award, then record actual placement and settlement"}`} eyebrow="Free Bet workbench" title={selectedId ? "Edit Free Bet" : "Add Free Bet"} closeLabel="Close free-bet editor" onClose={() => void closeEditor()} disabled={isPersisting} /> : <div className="stack workflow-editor-title-stack">
             <span className="eyebrow">{selectedId ? "Edit free-bet row" : "Create free-bet row"}</span>
             <strong className="workflow-header-title" title={editorHeaderFullTitle}>{editorHeaderTitle}</strong>
           </div>}
@@ -4197,6 +4199,7 @@ export function FreeBetWorkflowShell({
           <LedgerEditorTabRail
             activeTabId={safeActiveEditorTabId}
             financialWorkbench={visualV2}
+            labPageWorkbench={visualV2}
             ariaLabel="Free-bet editor sections"
             guidedTargetTabId={guidedEntryVisible ? guidedEntryTargetTabId : null}
             onActiveTabChange={(tabId) => activateFreeBetEditorTab(tabId as FreeBetEditorTabId)}
@@ -4205,7 +4208,7 @@ export function FreeBetWorkflowShell({
           />
         </div>
         <div className="workflow-editor-body">
-        {guidedEntryVisible ? (
+        {!visualV2 && (guidedEntryVisible ? (
           <section
             aria-label="Free-bet guided entry"
             className={`guided-entry-banner guided-entry-banner-${safeGuidedEntry.state}`}
@@ -4240,9 +4243,45 @@ export function FreeBetWorkflowShell({
           >
             Show guide
           </button>
-        ) : null}
+        ) : null)}
         <DesignFinancialWorkbenchColumns dataPdId="free-bets.editor.workbench" enabled={visualV2}>
-        <form className="form-grid" onSubmit={(event) => void handleSubmit(event)}>
+        <form className={visualV2 ? `form-grid ${financialWorkbenchFieldClass}` : "form-grid"} data-pd-native-workbench-fields={visualV2 ? "true" : undefined} id="free-bet-workbench-form" onSubmit={(event) => void handleSubmit(event)}>
+        {visualV2 && (guidedEntryVisible ? (
+          <section
+            aria-label="Free-bet guided entry"
+            className={`guided-entry-banner guided-entry-banner-${safeGuidedEntry.state}`}
+            data-pd-id="free-bets.guided-entry"
+            key={`${safeGuidedEntry.state}:${safeGuidedEntry.nextRequiredField ?? "none"}:${guidedEntryActionMessage}`}
+            role="status"
+          >
+            <button className="guided-entry-action" onClick={focusGuidedEntryTarget} type="button">
+              <span className="eyebrow">
+                {safeGuidedEntry.state === "review_required" ? "Review required" : "Next required"}
+              </span>
+              <strong id={guidedEntryMessageId}>{renderGuidedEntryInstruction()}</strong>
+            </button>
+            <button
+              aria-label="Dismiss free-bet guided entry"
+              className="icon-button guided-entry-dismiss"
+              onClick={() => setGuidedEntryDismissed(true)}
+              title="Dismiss guided entry"
+              type="button"
+            >
+              <span aria-hidden="true" className="material-symbols-outlined">
+                close
+              </span>
+            </button>
+          </section>
+        ) : guidedAccessEnabled && guidedEntryDismissed && safeGuidedEntry.state !== "complete" ? (
+          <button
+            className="button-link guided-entry-restore"
+            data-pd-id="free-bets.guided-entry.restore"
+            onClick={() => setGuidedEntryDismissed(false)}
+            type="button"
+          >
+            Show guide
+          </button>
+        ) : null)}
             {visualV2 && warningContext && selectedId ? <LedgerWarningContextNotice key={`${profileId}:${selectedId}:${warningContext.label}`} field={warningContext.field} instruction={warningContext.instruction} label={warningContext.label} /> : null}
           <LedgerEditorTabPanel activeTabId={safeActiveEditorTabId} tabId="setup">
           <EditorSection visualV2={visualV2}
@@ -5247,7 +5286,7 @@ export function FreeBetWorkflowShell({
             />
           ) : null}
           </LedgerEditorTabPanel>
-          <DesignFinancialWorkbenchFooter className="field-span-2 workflow-editor-footer" data-pd-id="free-bets.editor.actions" enabled={visualV2}>
+          <DesignFinancialWorkbenchFooter className="field-span-2 workflow-editor-footer" data-pd-id="free-bets.editor.actions" enabled={visualV2} portalToGrid={visualV2}>
             {errorMessage ? (
               <p className="field-validation-text" data-pd-id="free-bets.editor.save-error" role="alert">
                 {errorMessage}
@@ -5272,7 +5311,16 @@ export function FreeBetWorkflowShell({
               />
             ) : null}
             <div className="tracker-nav workflow-editor-footer-primary">
-              {isSettledReadOnly ? (
+              {visualV2 ? <>
+                {!isSettledReadOnly ? <details className={labStyles.footerMore}><summary>More actions</summary>
+                  <button className={labStyles.secondaryButton} disabled={isPersisting} onClick={handleResetForm} type="button">Revert draft</button>
+                  {settledEditEnabled ? <button className={labStyles.secondaryButton} disabled={isPersisting} onClick={handleCancelSettledEdit} type="button">Cancel correction</button> : null}
+                  {selectedId ? <button className={labStyles.dangerButton} disabled={isPersisting} onClick={() => void handleDeleteSelectedRow()} type="button">Delete record</button> : null}
+                </details> : null}
+                <button className={labStyles.secondaryButton} disabled={isPersisting} onClick={() => void closeEditor()} type="button">Cancel</button>
+                {!isSettledReadOnly ? <button className={labStyles.primaryButton} disabled={isPending || isPersisting || (corePlanPending && !isNotesOnlyExistingEdit) || !isDirty || (hasInvalidFinancialInput && !isNotesOnlyExistingEdit)} form="free-bet-workbench-form" type="submit">{isPending || isPersisting ? <span aria-hidden="true" className="button-spinner" /> : null}{isPending || isPersisting ? "Saving" : settledEditEnabled ? "Save Edits" : selectedId ? "Save Changes" : "Save"}</button> : null}
+              </> : null}
+              {!visualV2 && (isSettledReadOnly ? (
                 <button
                   aria-label="Close free-bet editor"
                   className="review-chip"
@@ -5280,10 +5328,11 @@ export function FreeBetWorkflowShell({
                   onClick={() => void closeEditor()}
                   type="button"
                 >
-                  Close
+                  {visualV2 ? "Cancel" : "Close"}
                 </button>
               ) : (
                 <>
+                  {visualV2 ? <button className={financialWorkbenchSecondaryActionClass} disabled={isPersisting} onClick={() => void closeEditor()} type="button">Cancel</button> : null}
                   <button
                     className={`review-chip${visualV2 ? ` ${financialWorkbenchPrimaryActionClass}` : " review-chip-copy"}`}
                     disabled={
@@ -5293,7 +5342,7 @@ export function FreeBetWorkflowShell({
                       !isDirty ||
                       (hasInvalidFinancialInput && !isNotesOnlyExistingEdit)
                     }
-                    type="submit"
+                    form={visualV2 ? "free-bet-workbench-form" : undefined} type="submit"
                   >
                     {isPending || isPersisting ? <span aria-hidden="true" className="button-spinner" /> : null}
                     {isPending || isPersisting ? "Saving" : settledEditEnabled ? "Save Edits" : "Save"}
@@ -5323,9 +5372,9 @@ export function FreeBetWorkflowShell({
                     Revert
                   </button>
                 </>
-              )}
+              ))}
             </div>
-            <div
+            {!visualV2 ? <div
               aria-label="Free-bet editor footer tab navigation"
               className="tracker-nav workflow-editor-footer-nav"
               data-pd-id="free-bets.editor.footer-tab-actions"
@@ -5355,7 +5404,7 @@ export function FreeBetWorkflowShell({
               >
                 Next
               </button>
-            </div>
+            </div> : null}
           </DesignFinancialWorkbenchFooter>
         </form>
         {visualV2 ? <DesignFinancialWorkbenchAside dataPdId="free-bets.editor.financial-context" title="Source & Financial Meaning" facts={[

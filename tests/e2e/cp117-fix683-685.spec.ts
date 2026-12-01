@@ -37,6 +37,105 @@ test.beforeEach(async ({ page }) => {
   await page.request.put("/api/fund-manager/preferences/selected-range", { data: { selected_range_preset: "All Dates", selected_range_custom_start: null, selected_range_custom_end: null } });
 });
 
+test("Account Workbench uses the accepted page composition and actual stage panels", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/profiles/${profile}/tracker/sportsbook-bets?record=CP117-CELL-001`);
+  const reference = page.locator('[data-pd-id="sportsbook.editor.workbench-surface"]');
+  await expect(reference).toBeVisible();
+  const referenceBox = await reference.boundingBox();
+  await page.goto(`/profiles/${profile}/tracker/accounts`);
+  await page.locator('[data-pd-id="accounts.toolbar.add-row"]').click();
+  const account = page.locator('[data-pd-id="accounts.editor.workbench-surface"]');
+  await expect(account).toBeVisible();
+  await expect(page.locator('[data-pd-id="accounts.workbench.page-head"]')).toBeVisible();
+  await expect(account.locator('[data-pd-bet-workbench-context="true"]')).toBeVisible();
+  expect(Math.abs((await account.boundingBox())!.width - referenceBox!.width)).toBeLessThanOrEqual(2);
+  await expect(account.locator('[data-pd-id="accounts.editor.stage.overview"]')).toHaveAttribute("aria-current", "step");
+  await expect(account.locator('[data-pd-id="accounts.editor.panel.access"]')).toBeHidden();
+  await account.locator('[data-pd-id="accounts.editor.stage.access"]').click();
+  await expect(account.locator('[data-pd-id="accounts.editor.panel.access"]')).toBeVisible();
+  await expect(account.locator('[data-pd-id="accounts.editor.panel.overview"]')).toBeHidden();
+  await account.locator('[data-pd-id="accounts.editor.stage.history"]').click();
+  await account.getByRole("textbox", { name: "Notes" }).fill("Synthetic review draft");
+  await account.locator('[data-pd-id="accounts.editor.stage.access"]').click();
+  await account.locator('[data-pd-id="accounts.editor.stage.history"]').click();
+  await expect(account.getByRole("textbox", { name: "Notes" })).toHaveValue("Synthetic review draft");
+  await account.getByRole("button", { name: "Create" }).click();
+  await expect(account.locator('[data-pd-id="accounts.editor.stage.overview"]')).toHaveAttribute("aria-current", "step");
+  await expect(account.getByRole("combobox", { name: "Account", exact: true })).toBeFocused();
+});
+
+test("all native V2 Add and populated Edit Workbenches use the Sportsbook frame, rail, card and full-width footer", async ({ page }) => {
+  test.setTimeout(180_000);
+  const surfaces = {
+    accounts: ["accounts.editor.workbench-surface", "accounts.editor.columns", "accounts.editor.summary", "accounts.editor.footer"],
+    "sportsbook-bets": ["sportsbook.editor.workbench-surface", "sportsbook.editor.workbench", "sportsbook.editor.financial-context", "sportsbook.editor.actions"],
+    "free-bets": ["free-bets.editor.dialog", "free-bets.editor.workbench", "free-bets.editor.financial-context", "free-bets.editor.actions"],
+    "casino-offers": ["casino-offers.editor.dialog", "casino-offers.editor.workbench", "casino-offers.editor.financial-context", "casino-offers.editor.actions"],
+    "each-way-extra-places": ["extra-place.editor.dialog", "extra-place.editor.columns", "extra-place.editor.financial-context", "extra-place.editor.actions"],
+    "cash-adjustments": ["cash-adjustments.editor.dialog", "cash-adjustments.editor.columns", "cash-adjustments.editor.financial-context", "cash-adjustments.editor.actions"],
+  } as const;
+  const geometry = async (module: keyof typeof surfaces, mode: "add" | "edit") => {
+    const [surfaceId, gridId, asideId, footerId] = surfaces[module];
+    await page.goto(`/profiles/${profile}/tracker/${module}`);
+    if (mode === "add") await page.locator(`[data-pd-id="${addActions[module]}"]`).click();
+    else {
+      const ownerId = ledgers.find(([route]) => route === module)![1];
+      await page.locator(`[data-pd-id="${ownerId}.table-scroll"] td[data-ledger-row][data-ledger-column]`).first().click();
+      await page.locator(`[data-pd-id="${ownerId}.toolbar.open-selected"]`).click();
+    }
+    return page.evaluate(({ surfaceId, gridId, asideId, footerId }) => {
+      const byId = (id: string) => document.querySelector<HTMLElement>(`[data-pd-id="${id}"]`);
+      const box = (node: HTMLElement | null) => { const rect = node!.getBoundingClientRect(); const style = getComputedStyle(node!); return { x: rect.x, y: rect.y + scrollY, width: rect.width, bottom: rect.bottom + scrollY, padding: style.padding, gap: style.gap, background: style.backgroundColor, radius: style.borderRadius, font: style.fontSize, line: style.lineHeight, border: style.borderTopColor }; };
+      const surface = byId(surfaceId)!;
+      const grid = byId(gridId)!;
+      const rail = surface.querySelector<HTMLElement>('[data-pd-id="bet-workbench.stages"], [data-pd-id="accounts.editor.sections"], [data-pd-id="ledger-editor.tabs"]');
+      const heading = document.querySelector<HTMLElement>('[data-pd-id$="workbench.page-head"] h1');
+      return { theme: document.documentElement.dataset.theme, heading: box(heading), surface: box(surface), context: box(surface.querySelector<HTMLElement>('[data-pd-bet-workbench-context]')), rail: box(rail), activeStage: box(rail!.querySelector<HTMLElement>('button[aria-current="step"]')), railClientWidth: rail!.clientWidth, railScrollWidth: rail!.scrollWidth, grid: box(grid), main: box(grid.firstElementChild as HTMLElement), aside: box(byId(asideId)), footer: box(byId(footerId)), overflow: document.documentElement.scrollWidth - innerWidth };
+    }, { surfaceId, gridId, asideId, footerId });
+  };
+  for (const [width, height, theme] of [[2048, 1152, "dark"], [1440, 900, "light"], [390, 844, "dark"]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.addInitScript(value => localStorage.setItem("openforge-theme", value), theme);
+    for (const mode of ["add", "edit"] as const) {
+      const reference = await geometry("sportsbook-bets", mode);
+      expect(reference.theme).toBe(theme);
+      for (const [module] of ledgers) {
+        if (module === "sportsbook-bets") continue;
+        const actual = await geometry(module, mode);
+      expect(actual.theme, module).toBe(theme);
+      expect(actual.overflow, module).toBeLessThanOrEqual(1);
+      expect(actual.heading.x, `${module} ${mode} heading left edge`).toBe(reference.heading.x);
+      expect(actual.heading.font, `${module} ${mode} heading type`).toBe(reference.heading.font);
+      expect(actual.heading.line, `${module} ${mode} heading line height`).toBe(reference.heading.line);
+      if (width <= 700) expect(actual.railScrollWidth - actual.railClientWidth, `${module} ${mode} mobile stage rail clipping`).toBeLessThanOrEqual(1);
+      for (const part of ["surface", "context", "rail", "grid", "main", "aside", "footer"] as const) {
+        expect(Math.abs(actual[part].x - reference[part].x), `${module} ${mode} ${width} ${part} left edge`).toBeLessThanOrEqual(2);
+        expect(Math.abs(actual[part].width - reference[part].width), `${module} ${mode} ${width} ${part} width`).toBeLessThanOrEqual(2);
+      }
+      if (width > 700 && mode === "add") expect(Math.abs(actual.rail.y - reference.rail.y), `${module} ${mode} ${width} rail position`).toBeLessThanOrEqual(2);
+      expect(Math.abs(actual.rail.y - actual.context.bottom - (reference.rail.y - reference.context.bottom)), `${module} ${mode} ${width} context-to-rail gap`).toBeLessThanOrEqual(2);
+      expect(Math.abs(actual.grid.y - actual.rail.bottom - (reference.grid.y - reference.rail.bottom)), `${module} ${mode} ${width} rail-to-card gap`).toBeLessThanOrEqual(2);
+      expect(actual.main.padding, module).toBe(reference.main.padding);
+      expect(actual.main.gap, module).toBe(reference.main.gap);
+      expect(actual.main.background, module).toBe(reference.main.background);
+      expect(actual.main.radius, module).toBe(reference.main.radius);
+      expect(actual.aside.padding, module).toBe(reference.aside.padding);
+      expect(actual.aside.background, module).toBe(reference.aside.background);
+      expect(actual.aside.radius, module).toBe(reference.aside.radius);
+      expect(actual.activeStage.font, module).toBe(reference.activeStage.font);
+      expect(actual.activeStage.line, module).toBe(reference.activeStage.line);
+      expect(actual.activeStage.padding, module).toBe(reference.activeStage.padding);
+      expect(actual.activeStage.background, module).toBe(reference.activeStage.background);
+      expect(actual.activeStage.radius, module).toBe(reference.activeStage.radius);
+      expect(actual.footer.padding, module).toBe(reference.footer.padding);
+      expect(actual.footer.gap, module).toBe(reference.footer.gap);
+      expect(actual.footer.y, module).toBeGreaterThanOrEqual(actual.main.bottom);
+      }
+    }
+  }
+});
+
 test("V2 Account Add and Edit replace the ledger with one page-flow workbench", async ({ page }) => {
   await page.goto(`/profiles/${profile}/tracker/accounts`);
   await expect(page.locator('[data-pd-id="accounts.design-screen"]')).toBeVisible();
@@ -200,7 +299,7 @@ test("Extra Place resized widths survive ordinary and warning Workbench return",
     await expect(editor).toHaveCount(0);
     expect(await runnerWidth()).toBeCloseTo(resized, 0);
     await lower.getByRole('button', { name: /^Open / }).click();
-    await editor.getByRole('button', { name: 'Close Extra Place Workbench' }).click();
+    await editor.getByRole('button', { name: 'Cancel' }).click();
     await expect(editor).toHaveCount(0);
     expect(await runnerWidth()).toBeCloseTo(resized, 0);
     const trigger = lower.locator('button[aria-controls^="ledger-warnings-"]');
@@ -278,7 +377,7 @@ test("six owned Add and six combined Review entries use one V2 workbench", async
       await sourceCell.click();
       await page.locator(`[data-pd-id="${ownedId}.toolbar.open-selected"]`).click();
       await expect(editor).toBeVisible();
-      expect(await editor.evaluate(element => element.contains(document.activeElement) && document.activeElement !== element && Boolean(document.activeElement?.matches('input,select,textarea,button')))).toBe(true);
+      await expect.poll(() => editor.evaluate(element => element.contains(document.activeElement) && document.activeElement !== element && Boolean(document.activeElement?.matches('input,select,textarea,button')))).toBe(true);
       await page.keyboard.press('Escape');
       await expect(editor).toHaveCount(0);
       await expect(grid.locator(`td[data-ledger-row="${sourceId}"][data-ledger-column]`).first()).toBeFocused();
@@ -295,6 +394,16 @@ test("six owned Add and six combined Review entries use one V2 workbench", async
     await expect(page).toHaveURL(new RegExp(`/profiles/${owningProfile}/tracker/${module}\\?record=`));
     await expect(page.locator(`[data-pd-id="${editors[module]}"]`)).toBeVisible();
     await expect(page.locator(".modal-backdrop:has(.workflow-editor-modal)")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Back to combined ledger" })).toHaveCount(0);
+    await page.goto(`/tracker/${module}`);
+    await page.locator(`[data-pd-id="combined.${module}.add"]`).click();
+    await page.getByRole("combobox", { name: /Owning Profile/ }).click();
+    await page.getByRole("option", { name: "Subscriber Alpha" }).click();
+    await page.locator(`[data-pd-id="combined.${module}.continue-add"]`).click();
+    await expect(page).toHaveURL(new RegExp(`/profiles/${profile}/tracker/${module}\\?create=1`));
+    await expect(page.locator(`[data-pd-id="${editors[module]}"]`)).toBeVisible();
+    await expect(page.locator(".modal-backdrop:has(.workflow-editor-modal)")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Back to combined ledger" })).toHaveCount(0);
   }
 });
 
@@ -324,6 +433,8 @@ test("Account Workbench and protected feedback are contained in three approved v
     const asideTop = await editor.locator('[data-pd-id="accounts.editor.summary"]').boundingBox();
     expect(contentTop && asideTop).toBeTruthy();
     if (width > 700) expect(Math.abs(contentTop!.y - asideTop!.y)).toBeLessThanOrEqual(2);
+    await editor.locator('[data-pd-id="accounts.editor.stage.history"]').click();
+    await expect(editor.locator('[data-pd-id="accounts.editor.panel.history"]')).toBeVisible();
     await editor.locator('[data-pd-id="accounts.capability.history"] summary').click();
     await expect(editor.locator('[data-pd-id="accounts.capability.form"]')).toBeVisible();
     await page.screenshot({ path: join(evidence, `accounts-populated-capability-${width}-${theme}.png`), fullPage: true });
@@ -461,7 +572,7 @@ test("Cash rejected Save keeps draft and form/summary in their columns for retry
   await page.goto(`/profiles/${cashProfile}/tracker/cash-adjustments?record=${id}`);
   const editor = page.locator('[data-pd-id="cash-adjustments.editor.dialog"]');
   await expect(editor).toBeVisible();
-  await editor.getByRole("button", { name: "Edit cash-adjustment row" }).click();
+  await editor.getByRole("button", { name: "Review correction" }).click();
   await editor.getByRole("tab", { name: "Notes" }).click();
   const description = editor.getByRole("textbox", { name: "Description" });
   const revised = "Synthetic cash review retry";

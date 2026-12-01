@@ -376,17 +376,28 @@ html[data-ux-shell="v2"] .workflow-editor-footer {
 /* Account Workbench uses the approved page-flow editor composition. The
    legacy Account modal remains isolated under the flag-OFF path. */
 html[data-ux-shell="v2"] .account-v2-workbench {
-  display: grid;
-  gap: 16px;
+  display: block;
   width: 100%;
   min-width: 0;
-  max-width: none;
+  max-width: 1500px;
+  margin-inline: auto;
   padding: 0;
   background: transparent;
 }
 html[data-ux-shell="v2"] .account-v2-workbench-body,
 html[data-ux-shell="v2"] .account-v2-workbench [data-pd-id="accounts.editor.columns"] { min-width: 0; }
 html[data-ux-shell="v2"] .account-v2-workbench .form-grid { min-width: 0; padding: 0; }
+html[data-ux-shell="v2"] .account-v2-workbench .account-stage-panel { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; grid-column: 1/-1; }
+html[data-ux-shell="v2"] .account-v2-workbench .account-stage-panel > h3 { grid-column:1/-1; margin:0; font-size:1.2rem; line-height:1.45; }
+html[data-ux-shell="v2"] .account-v2-workbench .account-capability-workbench { min-width:0; margin:0; padding:0; border:0; border-radius:0; background:transparent; box-shadow:none; }
+html[data-ux-shell="v2"] .account-v2-workbench .account-capability-workbench > summary { display:flex; align-items:center; gap:8px; min-height:44px; color:var(--primary); font-weight:700; cursor:pointer; }
+html[data-ux-shell="v2"] .account-v2-workbench .account-capability-workbench > div { display:grid; gap:18px; margin-top:12px; }
+html[data-ux-shell="v2"] .account-v2-workbench .account-capability-workbench section[aria-label="Evidence summary"],
+html[data-ux-shell="v2"] .account-v2-workbench .account-capability-workbench [data-pd-id="accounts.capability.form"] { display:grid; gap:10px; }
+html[data-ux-shell="v2"] .account-v2-workbench .account-stage-panel[hidden] { display: none !important; }
+.account-stage-panel > #account-overview { display: none; }
+html:not([data-ux-shell="v2"]) .account-stage-panel { display: contents; }
+@media (max-width: 700px) { html[data-ux-shell="v2"] .account-v2-workbench .account-stage-panel { grid-template-columns: minmax(0,1fr); } }
 html[data-ux-shell="v2"] .account-v2-workbench .account-editor-section { min-width: 0; }
 html[data-ux-shell="v2"] .account-v2-workbench .account-editor-section,
 html[data-ux-shell="v2"] .account-v2-workbench .account-editor-section-anchor { scroll-margin-top: 20px; }

@@ -15,7 +15,7 @@ import { labDestinations } from "@/lib/design-lab-navigation";
 import { acknowledgedTaskAnnotationRows, loadTaskAnnotations, mergeTaskAnnotationRows, TASK_ANNOTATIONS_REFRESH_EVENT, trackedTaskDetailsHref, untrackTaskAnnotation, type TaskAnnotation } from "@/lib/task-annotations";
 import { TrackedTaskCard } from "@/components/tracked-task-card";
 import { loadTrackedTaskContext, trackedTaskKey, type TrackedTaskContext } from "@/lib/tracked-task-context";
-import { safeCombinedLedgerReturn, scopedGlobalHref } from "@/lib/profile-scope";
+import { isCombinedLedgerModule, safeCombinedLedgerReturn, scopedGlobalHref } from "@/lib/profile-scope";
 import { SPORTSBOOK_RETURN_TO_LEDGER_EVENT } from "@/lib/sportsbook-workbench-navigation";
 import { SHOW_TRACKED_TASKS_BANNER_EVENT, TRACKED_BANNER_VISIBILITY_EVENT, trackedBannerIsHidden } from "@/components/tracked-tasks-banner";
 
@@ -237,11 +237,17 @@ export function FundManagerUxV2Breadcrumbs({ profileId, profileName }: { profile
   const navigate = useShellNavigation();
   const [origin, setOrigin] = useState<Origin | null>(null);
   const [sportsbookWorkbenchContext, setSportsbookWorkbenchContext] = useState<string | null>(null);
+  const [ledgerWorkbenchOpen, setLedgerWorkbenchOpen] = useState(false);
   const [combinedSportsbookReturn, setCombinedSportsbookReturn] = useState<string | null>(null);
   useEffect(() => {
     const onContext = (event: Event) => setSportsbookWorkbenchContext((event as CustomEvent<string | null>).detail);
     window.addEventListener("pd:sportsbook-workbench-context", onContext);
     return () => window.removeEventListener("pd:sportsbook-workbench-context", onContext);
+  }, []);
+  useEffect(() => {
+    const onVisibility = (event: Event) => setLedgerWorkbenchOpen(Boolean((event as CustomEvent<boolean>).detail));
+    window.addEventListener("pd:ledger-workbench-visibility", onVisibility);
+    return () => window.removeEventListener("pd:ledger-workbench-visibility", onVisibility);
   }, []);
   useEffect(() => {
     const capture = (event: globalThis.MouseEvent) => {
@@ -264,12 +270,16 @@ export function FundManagerUxV2Breadcrumbs({ profileId, profileName }: { profile
         : null);
       const stored = sessionStorage.getItem(originStorageKey);
       const parsed = stored ? JSON.parse(stored) as Origin : null;
+      const segment = pathname.split("/").at(-1) ?? "";
+      const combinedReturn = isCombinedLedgerModule(segment)
+        ? safeCombinedLedgerReturn(segment, new URLSearchParams(window.location.search).get("returnTo") ?? undefined)
+        : null;
       if (parsed?.target === pathname && parsed.href.startsWith("/") && !parsed.href.startsWith("//")) setOrigin(parsed);
       else {
         const source = new URLSearchParams(window.location.search).get("source") ?? "";
         const reportSource = source.startsWith("report-") || source === "report-explorer";
         const dashboardSource = source === "dashboard";
-        setOrigin(reportSource ? { href: "/reports", label: "Reports", target: pathname, scrollY: 0 } : dashboardSource && profileId ? { href: `/profiles/${encodeURIComponent(profileId)}/tracker/dashboard`, label: "Profile Operations", target: pathname, scrollY: 0 } : null);
+        setOrigin(combinedReturn ? { href: combinedReturn, label: "combined ledger", target: pathname, scrollY: 0 } : reportSource ? { href: "/reports", label: "Reports", target: pathname, scrollY: 0 } : dashboardSource && profileId ? { href: `/profiles/${encodeURIComponent(profileId)}/tracker/dashboard`, label: "Profile Operations", target: pathname, scrollY: 0 } : null);
       }
       const restore = sessionStorage.getItem(scrollRestoreKey);
       if (restore) {
@@ -316,5 +326,5 @@ export function FundManagerUxV2Breadcrumbs({ profileId, profileName }: { profile
       return;
     }
     void navigate(event, crumb.href!);
-  }}>{crumb.label}</Link> : <span aria-current="page">{crumb.label}</span>}</li>)}</ol></nav>{origin && !sportsbookEntry ? <div className="ux-v2-origin-group">{/^\/(reports|tasks)(?:[/?#]|$)/.test(origin.href) ? <span className="ux-v2-origin-context">All Profiles view · viewing {profileName}</span> : null}<Link className="ux-v2-origin-back" href={origin.href} onClick={(event) => { void navigate(event, origin.href, () => sessionStorage.setItem(scrollRestoreKey, JSON.stringify({ href: origin.href, y: origin.scrollY }))); }}><span aria-hidden="true" className="material-symbols-outlined">arrow_back</span>Back to {origin.label}</Link></div> : null}</div>;
+  }}>{crumb.label}</Link> : <span aria-current="page">{crumb.label}</span>}</li>)}</ol></nav>{origin && !sportsbookEntry && !ledgerWorkbenchOpen ? <div className="ux-v2-origin-group">{/^\/(reports|tasks)(?:[/?#]|$)/.test(origin.href) ? <span className="ux-v2-origin-context">All Profiles view · viewing {profileName}</span> : null}<Link className="ux-v2-origin-back" href={origin.href} onClick={(event) => { void navigate(event, origin.href, () => sessionStorage.setItem(scrollRestoreKey, JSON.stringify({ href: origin.href, y: origin.scrollY }))); }}><span aria-hidden="true" className="material-symbols-outlined">arrow_back</span>Back to {origin.label}</Link></div> : null}</div>;
 }

@@ -45,7 +45,7 @@ import { LedgerQuickActions, type LedgerQuickAction } from "@/components/ledger-
 import { LedgerEditorTabPanel, LedgerEditorTabRail } from "@/components/ledger-editor-tabs";
 import { LedgerSettledDeleteGuard } from "@/components/ledger-settled-delete-guard";
 import { LedgerWorkbenchHost } from "@/components/ledger-workbench-host";
-import { DesignFinancialWorkbenchAside, DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchHeader, financialWorkbenchFooterClass, financialWorkbenchHeaderClass, financialWorkbenchSurfaceClass } from "@/components/design-financial-workbench-layout";
+import { DesignFinancialWorkbenchAside, DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchFooter, DesignFinancialWorkbenchHeader, DesignFinancialWorkbenchPageHead, financialWorkbenchHeaderClass, financialWorkbenchSurfaceClass, financialWorkbenchFieldClass, financialWorkbenchEntryClass } from "@/components/design-financial-workbench-layout";
 import labStyles from "@/components/design-lab-connected.module.css";
 import { TrackerRangeCard } from "@/components/tracker-range-card";
 import {
@@ -1187,10 +1187,12 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
     if (focused?.recordId === selectedId && focused.context === warningContext) return;
     focusedResolvedWarningRef.current = { recordId: selectedId, context: warningContext };
     const timer = window.setTimeout(() => {
-      document.querySelector<HTMLElement>('[data-pd-id="cash-adjustments.editor.dialog"] button[aria-label="Edit cash-adjustment row"]')?.focus({ preventScroll: true });
+      document.querySelector<HTMLElement>(visualV2
+        ? '[data-pd-id="cash-adjustments.editor.review-correction"]'
+        : '[data-pd-id="cash-adjustments.editor.dialog"] button[aria-label="Edit cash-adjustment row"]')?.focus({ preventScroll: true });
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [workflowVisible, selectedId, warningContext, isResolvedReadOnly]);
+  }, [workflowVisible, selectedId, warningContext, isResolvedReadOnly, visualV2]);
   useEffect(() => {
     if (!workflowVisible || !selectedId || !warningContext || !resolvedEditEnabled) return;
     const timer = window.setTimeout(() => {
@@ -1842,7 +1844,7 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
   );
 
   return (
-    <section className="stack">
+    <section className={visualV2 && workflowVisible && !cellEditor.active ? undefined : "stack"}>
       {!workflowVisible || cellEditor.active ? (
         <StatusToast message={statusMessage} onDismiss={clearStatusMessage} />
       ) : null}
@@ -2265,11 +2267,12 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
       </LedgerFloatingCellEditor> : null}
       {workflowVisible && !cellEditor.active ? (
         <LedgerWorkbenchHost visualV2={visualV2} onDismiss={() => void closeEditor()}>
+      {visualV2 ? <DesignFinancialWorkbenchPageHead dataPdId="cash-adjustments.workbench.page-head" title={selectedId ? `Edit Cash Adjustment · ${selectedId}` : "Add Cash Adjustment"} description="Review the adjustment, scope and recorded evidence" /> : null}
       <section
         aria-label={selectedId ? "Edit cash adjustment" : "Create cash adjustment"}
         aria-busy={isPersisting}
         aria-modal={visualV2 ? undefined : "true"}
-        className={visualV2 ? `sportsbook-v2-workbench ${financialWorkbenchSurfaceClass}` : "content-panel stack workflow-editor-panel modal-panel workflow-editor-modal"}
+        className={visualV2 ? `sportsbook-v2-workbench ${financialWorkbenchSurfaceClass} ${financialWorkbenchEntryClass}` : "content-panel stack workflow-editor-panel modal-panel workflow-editor-modal"}
         data-pd-id="cash-adjustments.editor.dialog"
         onClick={(event) => event.stopPropagation()}
         ref={editorRef}
@@ -2367,9 +2370,12 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
               guidedTargetTabId={guidedEntryVisible ? guidedEntryTargetTabId : null}
               onActiveTabChange={activateCashAdjustmentEditorTab}
               tabs={cashAdjustmentEditorTabs}
+              visualV2={visualV2}
+              financialWorkbench={visualV2}
+              labPageWorkbench={visualV2}
             />
         </div>
-        {guidedEntryVisible ? (
+        {!visualV2 && (guidedEntryVisible ? (
           <section
             aria-label="Cash-adjustment guided entry"
             className={`guided-entry-banner guided-entry-banner-${safeGuidedEntry.state}`}
@@ -2406,18 +2412,60 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
           >
             Show guide
           </button>
-        ) : null}
+        ) : null)}
           <div className="workflow-editor-body">
             <DesignFinancialWorkbenchColumns dataPdId="cash-adjustments.editor.columns" enabled={visualV2}>
-            {errorMessage ? (
+            {!visualV2 && errorMessage ? (
               <p className="editor-validation-banner" id="cash-adjustment.editor-save-error" role="alert" style={visualV2 ? { gridColumn: "1 / -1" } : undefined}>
                 {errorMessage}
               </p>
             ) : null}
-            <form className="form-grid" onSubmit={(event) => void handleSubmit(event)}>
+            <form className={visualV2 ? `form-grid ${financialWorkbenchFieldClass}` : "form-grid"} data-pd-native-workbench-fields={visualV2 ? "true" : undefined} id="cash-workbench-form" onSubmit={(event) => void handleSubmit(event)}>
+            {visualV2 && errorMessage ? <p className="editor-validation-banner" id="cash-adjustment.editor-save-error" role="alert">{errorMessage}</p> : null}
+        {visualV2 && (guidedEntryVisible ? (
+          <section
+            aria-label="Cash-adjustment guided entry"
+            className={`guided-entry-banner guided-entry-banner-${safeGuidedEntry.state}`}
+            data-pd-id="cash-adjustments.guided-entry"
+            key={`${safeGuidedEntry.state}:${safeGuidedEntry.nextRequiredField ?? "none"}:${guidedEntryActionMessage}`}
+            role="status"
+          >
+            <button className="guided-entry-action" onClick={focusGuidedEntryTarget} type="button">
+              <span className="eyebrow">
+                {safeGuidedEntry.state === "review_required" ? "Review required" : "Next required"}
+              </span>
+              <strong id={guidedEntryMessageId}>
+                {renderGuidedEntryInstruction()}
+              </strong>
+            </button>
+            <button
+              aria-label="Dismiss cash-adjustment guided entry"
+              className="icon-button guided-entry-dismiss"
+              onClick={() => setGuidedEntryDismissed(true)}
+              title="Dismiss guided entry"
+              type="button"
+            >
+              <span aria-hidden="true" className="material-symbols-outlined">
+                close
+              </span>
+            </button>
+          </section>
+        ) : guidedAccessEnabled && guidedEntryDismissed && safeGuidedEntry.state !== "complete" ? (
+          <button
+            className="button-link guided-entry-restore"
+            data-pd-id="cash-adjustments.guided-entry.restore"
+            onClick={() => setGuidedEntryDismissed(false)}
+            type="button"
+          >
+            Show guide
+          </button>
+        ) : null)}
             {visualV2 && warningContext && selectedId ? <LedgerWarningContextNotice key={`${profileId}:${selectedId}:${warningContext.label}`} field={warningContext.field} label={warningContext.label} instruction={isResolvedReadOnly ? "Choose Edit to change this resolved adjustment." : undefined} /> : null}
           <LedgerEditorTabPanel activeTabId={safeActiveEditorTabId} tabId="details">
           <EditorSection
+            visualV2={visualV2}
+            collapsible={!visualV2}
+            labFieldset={visualV2}
             invalid={
               adjustmentValidationActive &&
               (missingAdjustmentFields.length > 0 || hasInvalidAdjustmentCombination)
@@ -2554,7 +2602,7 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
           ) : null}
           </LedgerEditorTabPanel>
           <LedgerEditorTabPanel activeTabId={safeActiveEditorTabId} tabId="scope">
-          <EditorSection title="Reporting scope">
+          <EditorSection title="Reporting scope" visualV2={visualV2} collapsible={!visualV2} labFieldset={visualV2}>
             <fieldset className="section-fieldset" disabled={isResolvedReadOnly}>
             <div className="form-grid">
               <label
@@ -2627,7 +2675,7 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
           </EditorSection>
           </LedgerEditorTabPanel>
           <LedgerEditorTabPanel activeTabId={safeActiveEditorTabId} tabId="notes">
-          <EditorSection title="Audit note">
+          <EditorSection title="Audit note" visualV2={visualV2} collapsible={!visualV2} labFieldset={visualV2}>
             <fieldset className="section-fieldset" disabled={isResolvedReadOnly}>
             <label className="field-control">
               <span>Description</span>
@@ -2643,7 +2691,7 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
           </EditorSection>
           </LedgerEditorTabPanel>
           <LedgerEditorTabPanel activeTabId={safeActiveEditorTabId} tabId="advanced">
-          <EditorSection defaultOpen={false} title="Advanced controls">
+          <EditorSection defaultOpen={false} title="Advanced controls" visualV2={visualV2}>
             {selectedRow?.calculation_notes.length ? (
               <section className="stack">
                 <span className="eyebrow">Calculation notes</span>
@@ -2656,7 +2704,7 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
             ) : null}
           </EditorSection>
           </LedgerEditorTabPanel>
-              <div className={`field-span-2 workflow-editor-footer${visualV2 ? ` ${financialWorkbenchFooterClass}` : ""}`} data-pd-id="cash-adjustments.editor.actions">
+              <DesignFinancialWorkbenchFooter className="field-span-2 workflow-editor-footer" data-pd-id="cash-adjustments.editor.actions" enabled={visualV2} portalToGrid={visualV2}>
                 {selectedId && settledDeleteGuardRowId === selectedId ? (
                   <LedgerSettledDeleteGuard
                     disabled={isPersisting}
@@ -2676,6 +2724,16 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
                   />
                 ) : null}
                 <div className="tracker-nav workflow-editor-footer-primary">
+                  {visualV2 ? <>
+                    {!isResolvedReadOnly ? <details className={labStyles.footerMore}><summary>More actions</summary>
+                      <button className={labStyles.secondaryButton} disabled={isPersisting} onClick={handleResetForm} type="button">Revert draft</button>
+                      {resolvedEditEnabled ? <button className={labStyles.secondaryButton} disabled={isPersisting} onClick={handleCancelResolvedEdit} type="button">Cancel correction</button> : null}
+                      {selectedId ? <button className={labStyles.dangerButton} disabled={isPersisting} onClick={() => void handleDeleteSelectedRow()} type="button">Delete record</button> : null}
+                    </details> : null}
+                    <button className={labStyles.secondaryButton} disabled={isPersisting} onClick={() => void closeEditor()} type="button">Cancel</button>
+                    {isResolvedReadOnly ? <button className={labStyles.primaryButton} data-pd-id="cash-adjustments.editor.review-correction" disabled={isPersisting} onClick={() => setResolvedEditEnabled(true)} type="button">Review correction</button> : <button className={labStyles.primaryButton} disabled={isPending || isPersisting || !isDirty} form="cash-workbench-form" type="submit">{isPending || isPersisting ? <span aria-hidden="true" className="button-spinner" /> : null}{isPending || isPersisting ? "Saving" : resolvedEditEnabled ? "Save Edits" : selectedId ? "Save Changes" : "Save"}</button>}
+                  </> : null}
+                  {!visualV2 ? <>
                   {isResolvedReadOnly ? (
                     <button
                       aria-label="Edit cash-adjustment row"
@@ -2691,7 +2749,7 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
                       <button
                         className={visualV2 ? labStyles.primaryButton : "review-chip review-chip-copy"}
                         disabled={isPending || isPersisting || !isDirty}
-                        type="submit"
+                        form={visualV2 ? "cash-workbench-form" : undefined} type="submit"
                       >
                         {isPending || isPersisting ? <span aria-hidden="true" className="button-spinner" /> : null}
                         {isPending || isPersisting ? "Saving" : resolvedEditEnabled ? "Save Edits" : "Save"}
@@ -2722,6 +2780,7 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
                       </button>
                     </>
                   )}
+                  </> : null}
                 </div>
                 {!visualV2 ? <div
                   className="tracker-nav workflow-editor-footer-nav"
@@ -2752,7 +2811,7 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
                     Next
                   </button>
                 </div> : null}
-              </div>
+              </DesignFinancialWorkbenchFooter>
             </form>
             {visualV2 ? <DesignFinancialWorkbenchAside dataPdId="cash-adjustments.editor.financial-context" title="Recorded adjustment context" facts={[
               { label: "Profile", value: profileName || "Current Profile" },

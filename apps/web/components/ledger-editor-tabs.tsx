@@ -89,7 +89,7 @@ export function LedgerEditorTabRail({
             type="button"
           >
             <span aria-hidden="true" className="ledger-editor-step-marker">
-              {isLocked ? (
+              {visualV2 ? <span className="ledger-editor-step-index">{index + 1}</span> : isLocked ? (
                 <span className="material-symbols-outlined ledger-editor-step-lock">lock</span>
               ) : tab.status === "complete" ? (
                 <span className="material-symbols-outlined ledger-editor-step-done">check</span>
@@ -99,7 +99,7 @@ export function LedgerEditorTabRail({
             </span>
             <span className="ledger-editor-tab-copy">
               <span className="ledger-editor-tab-label">{tab.label}</span>
-              {badge && tab.status !== "complete" ? (
+            {badge && tab.status !== "complete" && !visualV2 ? (
                 <span
                   aria-label={`${badge} action required`}
                   className="ledger-editor-tab-badge"
@@ -108,7 +108,7 @@ export function LedgerEditorTabRail({
                 />
               ) : null}
             </span>
-            {attentionIcon ? (
+            {attentionIcon && !visualV2 ? (
               <span
                 aria-label={attentionLabel ?? undefined}
                 className={`material-symbols-outlined ledger-editor-tab-attention ledger-editor-tab-attention-${tab.attentionState}`}
