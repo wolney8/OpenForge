@@ -70,6 +70,20 @@ test("saved view: combined Accounts resize and preserve cell identity", async ({
   await page.screenshot({ path: info.outputPath("combined-accounts-reordered.png"), fullPage: true });
 });
 
+test("saved view: pointer drag reorders columns without changing table width", async ({ page }) => {
+  await openSession(page);
+  await page.goto("/tracker/accounts");
+  const grid = page.locator("table.data-table").first();
+  const width = await grid.evaluate(node => node.getBoundingClientRect().width);
+  await page.locator('[data-pd-id="combined.accounts.columns"]').click();
+  const rows = page.locator('[data-pd-id="accounts.column-order"] .ledger-column-order-item');
+  await rows.nth(0).dragTo(rows.nth(1));
+  await page.locator('[data-pd-id="combined.accounts.columns"]').click();
+  await expect(grid.locator("thead th").nth(1)).not.toContainText("Account ID");
+  await expect(grid.locator("thead th").nth(2)).toContainText("Account ID");
+  expect(await grid.evaluate(node => node.getBoundingClientRect().width)).toBeCloseTo(width, 0);
+});
+
 test("saved view: Extra Place reordered cells retain their field identity", async ({ page }) => {
   await openSession(page);
   const created = await page.request.post("/api/profiles/profile-demo-001/each-way-extra-places", { data: {

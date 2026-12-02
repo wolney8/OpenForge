@@ -4,7 +4,7 @@ Status: **implemented and tested with disposable storage; normal activation requ
 
 ## Reviewed source and storage boundary
 
-The narrow API delta consists of `apps/api/src/openforge_api/config.py`, `apps/api/src/openforge_api/main.py`, `apps/api/src/openforge_api/ledger_views.py`, and `apps/api/src/openforge_api/ledger_view_migration.py`. Its exact private patch SHA-256 and rehearsal commit are recorded below after final-source verification. Do not transplant the feature branch API. Both the isolated and normal API flags default OFF. The migration is explicit, additive, and never runs at startup.
+The narrow API delta consists of `apps/api/src/openforge_api/config.py`, `apps/api/src/openforge_api/main.py`, `apps/api/src/openforge_api/ledger_views.py`, and `apps/api/src/openforge_api/ledger_view_migration.py`. The private patch at `data/private/evidence/ledger-view-normal-api-candidate.patch` has SHA-256 `61b0f8a5b4ff7671ce24ec9b7cd8bf3232f3dd4e8bacd1cdeb712a99636d9919`. `git apply --check` passed against a clean checkout of the exact normal baseline, and the four-file rehearsal commit is `db6be5c8665145b24f1eb401ecb2a3b1eff59061`. Do not transplant the feature branch API. Both the isolated and normal API flags default OFF. The migration is explicit, additive, and never runs at startup.
 
 The migration adds only `ledger_view_preferences` and its scope index. Its primary key is authenticated viewer email, owned/combined scope, Profile identity where owned, and ledger key. The record stores revision, versioned presentation snapshot and server update time. It holds no row values, financial data, editor drafts or warning state. The API validates the ledger, ordered column keys, hideability, widths, supported filter/sort values and Profile scope; saves use `BEGIN IMMEDIATE` and expected revision. An inaccessible saved combined Profile filter is returned as unavailable and cannot silently load as All Profiles.
 
@@ -12,7 +12,7 @@ The web flag `NEXT_PUBLIC_OPENFORGE_LEDGER_SAVED_VIEWS_ENABLED` defaults OFF. Sa
 
 ## Disposable verification and exact patch
 
-Final-source results, patch SHA-256, isolated API checkout commit and private rehearsal receipt: **pending the consolidated candidate**. The patch must be generated from normal API baseline `f01e3836b7e84f927615382bb40a6f526dcf8327` and the exact four files above; compare its bytes with this record before any normal activation. Rehearsal must use an independent SQLite file and synthetic authentication, cover migration/rollback, all six ledger contracts, viewer/Profile isolation, version conflicts, retries and revoked access. No owner data enters the rehearsal.
+The patch was generated from normal API baseline `f01e3836b7e84f927615382bb40a6f526dcf8327` and the exact four files above; compare its bytes with this record before any normal activation. The exact patched checkout passed 11/11 focused API tests against independent SQLite and synthetic authentication. These cover migration and repeated-apply rejection, schema/foreign-key integrity, all six ledger contracts, viewer/Profile isolation, atomic revision conflicts, invalid values and revoked Profile access. Browser and web-gate results are recorded in the current UI change register once final-source verification completes. No owner data entered the rehearsal.
 
 ## Proposed protected normal-local activation (not approved by this record)
 
