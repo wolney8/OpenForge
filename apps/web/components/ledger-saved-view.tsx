@@ -32,6 +32,7 @@ export function useLedgerSavedView(module: CombinedLedgerModule, profileId: stri
   const [loaded, setLoaded] = useState<{ url: string; response: SavedResponse } | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [readAttempt, setReadAttempt] = useState(0);
   const url = `${apiBaseUrl}/fund-manager/ledger-views/${module}${profileId ? `?profile_id=${encodeURIComponent(profileId)}` : ""}`;
   const saved = loaded?.url === url ? loaded.response : null;
   useEffect(() => {
@@ -42,7 +43,12 @@ export function useLedgerSavedView(module: CombinedLedgerModule, profileId: stri
       return response.json() as Promise<SavedResponse>;
     }).then(result => { if (current) setLoaded({ url, response: result }); }).catch(error => { if (current) setMessage(error instanceof Error ? error.message : "Saved view unavailable"); });
     return () => { current = false; };
-  }, [url]);
+  }, [url, readAttempt]);
+  const retry = useCallback(() => {
+    setLoaded(null);
+    setMessage("Refreshing saved view…");
+    setReadAttempt(current => current + 1);
+  }, []);
   const save = useCallback(async () => {
     if (!saved || busy) return;
     setBusy(true); setMessage("Saving view…");
@@ -63,7 +69,7 @@ export function useLedgerSavedView(module: CombinedLedgerModule, profileId: stri
     apply(saved.snapshot);
     setMessage("Saved view loaded");
   }, [saved, apply]);
-  return { save, load, busy, message, hasSaved: Boolean(saved?.snapshot), loading: saved === null };
+  return { save, load, retry, busy, message, hasSaved: Boolean(saved?.snapshot), loading: saved === null };
 }
 
 export function LedgerSavedViewActions({ view, id }: { view: ReturnType<typeof useLedgerSavedView>; id: string }) {
@@ -71,6 +77,7 @@ export function LedgerSavedViewActions({ view, id }: { view: ReturnType<typeof u
   return <div className="ledger-saved-view-actions" data-pd-id={`${id}.saved-view`}>
     <button className="button-link" disabled={view.busy || view.loading} onClick={() => void view.save()} type="button">Save View</button>
     <button className="button-link" disabled={view.busy || view.loading || !view.hasSaved} onClick={view.load} type="button">Load Saved View</button>
+    {view.message && (view.message.includes("failed") || view.message.includes("unavailable") || view.message.includes("changed")) ? <button className="button-link" onClick={view.retry} type="button">Retry saved view read</button> : null}
     {view.message ? <span aria-live="polite" role={view.message.includes("failed") || view.message.includes("unavailable") || view.message.includes("changed") ? "alert" : "status"}>{view.message}</span> : null}
   </div>;
 }

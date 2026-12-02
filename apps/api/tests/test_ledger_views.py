@@ -109,6 +109,8 @@ def test_server_rejects_unsupported_layout_keys_and_hidden_mandatory_columns(mon
         {**valid, "columns": {**valid["columns"], "hidden": ["current_balance"]}},
         {**valid, "columns": {**valid["columns"], "widths": {"account": 2}}},
         {**valid, "filters": {"unsupported": "x"}},
+        {**valid, "filters": {"__mode": "unsupported"}},
+        {**valid, "filters": {"type": "Unsupported"}},
         {**valid, "sort": {"key": "actions", "direction": "asc"}},
     ):
         response = client.put(url, json={"expected_revision": 0, "snapshot": edited})
@@ -133,3 +135,20 @@ def test_migration_is_explicit_and_rollback_preserves_existing_tables(tmp_path: 
         connection.execute("DROP TABLE ledger_view_preferences")
         connection.execute("DROP INDEX IF EXISTS idx_ledger_view_scope")
         assert connection.execute("SELECT COUNT(*) FROM profiles").fetchone()[0] == 1
+
+
+def test_server_column_allowlist_matches_current_frontend_contract():
+    import re
+
+    from openforge_api.config import SOURCE_ROOT
+
+    source = (SOURCE_ROOT / "apps/web/lib/ledger-column-contracts.ts").read_text()
+    declaration = source.split("export const ledgerColumnContracts", 1)[1].split("/** Match", 1)[0]
+    for module, expected in ledger_views.COLUMNS.items():
+        segment = (
+            declaration.split(f'"{module}": [', 1)[1]
+            if module != "accounts"
+            else declaration.split("accounts: [", 1)[1]
+        )
+        segment = segment.split("],", 1)[0]
+        assert tuple(re.findall(r'key: "([^"]+)"', segment)) == expected

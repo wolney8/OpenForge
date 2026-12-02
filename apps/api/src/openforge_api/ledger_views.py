@@ -243,6 +243,51 @@ FILTERS: dict[str, set[str]] = {
         "max_value",
     },
 }
+COMBINED_FILTERS: dict[str, set[str]] = {
+    "accounts": {"type", "status", "counts_in_cash_total", "issue_type"},
+    "sportsbook-bets": {
+        "bookmaker",
+        "offer_type",
+        "fixture_type",
+        "bet_type",
+        "match_strategy",
+        "lay_status",
+        "back_bet_status",
+        "status",
+        "issue_type",
+    },
+    "free-bets": {
+        "bookmaker",
+        "offer_type",
+        "fixture_type",
+        "bet_type",
+        "retention_mode",
+        "match_strategy",
+        "lay_status",
+        "back_bet_status",
+        "status",
+        "issue_type",
+    },
+    "casino-offers": {"bookmaker", "offer_type", "status", "result", "issue_type"},
+    "each-way-extra-places": {
+        "mode",
+        "bookmaker",
+        "place_term_denominator",
+        "win_exchange",
+        "place_exchange",
+        "status",
+        "result",
+        "issue_type",
+    },
+    "cash-adjustments": {
+        "direction",
+        "adjustment_type",
+        "affects_investment",
+        "affects_cash_snapshot",
+        "calculation_state",
+        "issue_type",
+    },
+}
 SORTABLE: dict[str, set[str]] = {
     "accounts": set(COLUMNS["accounts"]) - {"actions"},
     "sportsbook-bets": {"date_settled", "bookmaker", "displayed_value", "status"},
@@ -255,6 +300,86 @@ SORTABLE: dict[str, set[str]] = {
         "signed_amount",
         "calculation_state",
     },
+}
+MODES: dict[str, set[str]] = {
+    "accounts": {
+        "All",
+        "Recent",
+        "Active",
+        "Not Signed Up",
+        "Limited / Gubbed",
+        "Bookie",
+        "Exchange",
+        "Bank",
+        "Cash total",
+    },
+    "sportsbook-bets": {
+        "recent",
+        "settling-soon",
+        "pending-placed",
+        "prospecting",
+        "underlays",
+        "overlays",
+    },
+    "free-bets": {"recent", "settling-soon", "placed", "available", "underlays", "expiring-soon"},
+    "casino-offers": {
+        "recent",
+        "settling-soon",
+        "prospecting",
+        "open",
+        "wagering",
+        "free-spins",
+        "cashback",
+        "overdue",
+    },
+    "each-way-extra-places": set(),
+    "cash-adjustments": {"recent", "withdrawals", "costs", "investment", "cash-snapshot"},
+}
+FIXED_FILTER_VALUES: dict[str, dict[str, set[str]]] = {
+    "accounts": {
+        "type": {"", "Bookie", "Exchange", "Bank"},
+        "cashTotal": {"", "yes", "no"},
+        "issue": {"", "needs-attention", "all-issues", "not-signed-up", "restricted"},
+    },
+    "sportsbook-bets": {
+        "issue_type": {
+            "any",
+            "",
+            "all-issues",
+            "back-unplaced",
+            "no-settle-date",
+            "outcome-needed",
+            "lay-recheck",
+        }
+    },
+    "free-bets": {
+        "issue_type": {
+            "any",
+            "",
+            "all-issues",
+            "back-unplaced",
+            "no-settle-date",
+            "outcome-needed",
+            "expiry-watch",
+            "no-expiry",
+        }
+    },
+    "casino-offers": {
+        "issue_type": {
+            "any",
+            "",
+            "all-issues",
+            "offer-unplaced",
+            "no-settle-date",
+            "outcome-needed",
+            "final-value-needed",
+        }
+    },
+    "each-way-extra-places": {
+        "view": {"all", "open", "settled", "issues"},
+        "issue_type": {"any", "", "all-issues", "calculation", "outcome-needed"},
+    },
+    "cash-adjustments": {"issue_type": {"any", "", "no-account", "no-scope"}},
 }
 
 
@@ -304,6 +429,7 @@ def _installed(connection: Any) -> None:
 def _validate_snapshot(ledger: str, scope: str, snapshot: dict[str, Any]) -> dict[str, Any]:
     if (
         set(snapshot) != {"version", "columns", "filters", "sort", "search", "profile_filter"}
+        or type(snapshot["version"]) is not int
         or snapshot["version"] != 1
     ):
         raise HTTPException(422, "Unsupported saved view version or fields")
@@ -327,16 +453,33 @@ def _validate_snapshot(ledger: str, scope: str, snapshot: dict[str, Any]) -> dic
         raise HTTPException(422, "Invalid column widths")
     if (
         not isinstance(hidden, list)
+        or any(not isinstance(key, str) for key in hidden)
         or len(hidden) != len(set(hidden))
         or any(key not in HIDEABLE[ledger] for key in hidden)
     ):
         raise HTTPException(422, "Invalid hidden columns")
     filters = snapshot["filters"]
+    filter_keys = (FILTERS[ledger] | {"__mode"}) if scope == "owned" else COMBINED_FILTERS[ledger]
     if not isinstance(filters, dict) or any(
-        key not in (FILTERS[ledger] | {"__mode"}) or not isinstance(value, str) or len(value) > 128
+        key not in filter_keys or not isinstance(value, str) or len(value) > 128
         for key, value in filters.items()
     ):
         raise HTTPException(422, "Invalid ledger filters")
+    if "__mode" in filters and filters["__mode"] not in MODES[ledger]:
+        raise HTTPException(422, "Unsupported ledger view mode")
+    fixed_values = (
+        FIXED_FILTER_VALUES[ledger]
+        if scope == "owned"
+        else {
+            key: choices
+            for key, choices in FIXED_FILTER_VALUES[ledger].items()
+            if key == "type" and ledger == "accounts"
+        }
+    )
+    if any(value not in fixed_values.get(key, {value}) for key, value in filters.items()):
+        raise HTTPException(422, "Unsupported ledger filter value")
+    if any(any(ord(character) < 32 for character in value) for value in filters.values()):
+        raise HTTPException(422, "Invalid ledger filter text")
     sort = snapshot["sort"]
     sortable = (
         (set(COLUMNS[ledger]) - {"actions"} | {"profile_name"})
@@ -348,6 +491,7 @@ def _validate_snapshot(ledger: str, scope: str, snapshot: dict[str, Any]) -> dic
         or set(sort) != {"key", "direction"}
         or not isinstance(sort["key"], str)
         or sort["key"] not in (sortable | {""})
+        or not isinstance(sort["direction"], str)
         or sort["direction"] not in {"asc", "desc"}
     ):
         raise HTTPException(422, "Invalid ledger sort")

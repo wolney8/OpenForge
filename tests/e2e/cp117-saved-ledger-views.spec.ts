@@ -19,7 +19,8 @@ for (const module of modules) for (const scope of ["owned", "combined"] as const
     await openSession(page);
     const route = scope === "owned" ? `/profiles/profile-demo-001/tracker/${module}` : `/tracker/${module}`;
     await page.goto(route);
-    const toolbar = page.locator(`[data-pd-id="${scope === "combined" ? `combined.${module}` : module === "sportsbook-bets" ? "sportsbook" : module === "each-way-extra-places" ? "extra-place" : module}.toolbar.columns"]`);
+    const toolbarId = scope === "combined" ? `combined.${module}.columns` : `${module === "sportsbook-bets" ? "sportsbook" : module === "each-way-extra-places" ? "extra-place" : module}.toolbar.columns`;
+    const toolbar = page.locator(`[data-pd-id="${toolbarId}"]`);
     await expect(toolbar).toBeVisible();
     const grid = page.locator("table.data-table").first();
     await expect(grid.locator("thead th").first()).toBeVisible();
@@ -68,3 +69,57 @@ test("saved view: combined Accounts resize and preserve cell identity", async ({
   await expect(grid.locator('tbody tr').first().locator('[data-ledger-column="account_id"]')).toHaveCount(1);
   await page.screenshot({ path: info.outputPath("combined-accounts-reordered.png"), fullPage: true });
 });
+
+test("saved view: Extra Place reordered cells retain their field identity", async ({ page }) => {
+  await openSession(page);
+  await page.goto("/profiles/profile-demo-001/tracker/each-way-extra-places");
+  await page.locator('[data-pd-id="extra-place.toolbar.columns"]').click();
+  await page.locator('[data-pd-id="each-way-extra-places.column-order"]').getByRole("button", { name: "Move Date / time right" }).click();
+  await page.getByRole("button", { name: "Done" }).last().click();
+  const grid = page.locator("table.extra-place-data-table").first();
+  await expect(grid.locator("thead th").first()).toContainText("Runner / Race");
+  const row = grid.locator('tbody tr:has(td[data-ledger-column="date"])').first();
+  await expect(row.locator("td[data-ledger-column]").first()).toHaveAttribute("data-ledger-column", "runner");
+  await expect(row.locator("td[data-ledger-column]").nth(1)).toHaveAttribute("data-ledger-column", "date");
+});
+
+test("saved view: stale browser Save retains working order", async ({ browser }) => {
+  const context = await browser.newContext();
+  const first = await context.newPage();
+  const second = await context.newPage();
+  await openSession(first);
+  await first.goto("/tracker/accounts");
+  await second.goto("/tracker/accounts");
+  for (const page of [first, second]) await expect(page.getByRole("button", { name: "Save View", exact: true })).toBeEnabled();
+  await first.locator('[data-pd-id="combined.accounts.columns"]').click();
+  await first.locator('[data-pd-id="accounts.column-order"]').getByRole("button", { name: "Move Account ID right" }).click();
+  await first.locator('[data-pd-id="combined.accounts.columns"]').click();
+  await first.getByRole("button", { name: "Save View", exact: true }).click();
+  await expect(first.getByText("View saved", { exact: true })).toBeVisible();
+  const secondGrid = second.locator("table.data-table").first();
+  await expect(secondGrid.locator("thead th").nth(1)).toContainText("Account ID");
+  await second.getByRole("button", { name: "Save View", exact: true }).click();
+  await expect(second.getByText(/changed in another session/i)).toBeVisible();
+  await expect(secondGrid.locator("thead th").nth(1)).toContainText("Account ID");
+  await context.close();
+});
+
+for (const [width, theme] of [[2048, "dark"], [1440, "light"], [390, "dark"]] as const) {
+  test(`saved view: responsive column controls ${width}px ${theme}`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openSession(page);
+    await page.goto("/profiles/profile-demo-001/tracker/accounts");
+    await page.evaluate(value => { localStorage.setItem("openforge-theme", value); document.documentElement.dataset.theme = value; }, theme);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await page.locator('[data-pd-id="accounts.toolbar.columns"]').click();
+    const order = page.locator('[data-pd-id="accounts.column-order"]');
+    await expect(order).toBeVisible();
+    const geometry = await order.evaluate(node => {
+      const bounds = node.getBoundingClientRect();
+      return { left: bounds.left, right: bounds.right, viewport: document.documentElement.clientWidth };
+    });
+    expect(geometry.left).toBeGreaterThanOrEqual(-1);
+    expect(geometry.right).toBeLessThanOrEqual(geometry.viewport + 1);
+    await page.screenshot({ path: info.outputPath(`accounts-columns-${width}-${theme}.png`), fullPage: true });
+  });
+}
