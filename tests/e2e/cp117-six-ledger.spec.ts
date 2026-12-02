@@ -401,12 +401,15 @@ test("flag OFF: Profile directory keeps its original table and financial overvie
   await page.goto("/profiles");
   await expect(page.locator("html")).toHaveAttribute("data-ux-shell", "legacy");
   const panel = page.locator('[data-pd-id="profiles.directory.panel"]');
-  await expect(panel.locator("table")).toBeVisible();
+  // The legacy panel can also render its pinned-Profile table. Target the
+  // captured Account table whose position this rollback check measures.
+  const accountTable = panel.locator("table").filter({ hasText: "Captured" });
+  await expect(accountTable).toBeVisible();
   await expect(page.locator('[data-pd-id="profiles.design-list"]')).toHaveCount(0);
   await expect(page.locator('[data-pd-id="profiles.design-screen"]')).toHaveCount(0);
   await expect(page.locator('[data-pd-id="profiles.directory.details"]')).toHaveCount(0);
   const summaryTop = await panel.locator('.stat-strip').evaluate(element => element.getBoundingClientRect().top);
-  const tableTop = await panel.locator('table').evaluate(element => element.getBoundingClientRect().top);
+  const tableTop = await accountTable.evaluate(element => element.getBoundingClientRect().top);
   expect(summaryTop).toBeLessThan(tableTop);
 });
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useTransition } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { apiBaseUrl } from "@/lib/api";
 import { ledgerColumnContracts, ledgerColumnWidths } from "@/lib/ledger-column-contracts";
 import { AccountFinancialSummary, AccountReviewButton } from "@/components/account-review-panel";
@@ -240,6 +240,10 @@ function AccountHistory({ accountId, profileId }: { accountId: string; profileId
   );
 }
 
+function sameAccountMoneyDraft(left: string, right: string): boolean {
+  return left === right || (!accountMoneyError(left) && !accountMoneyError(right) && normalizeAccountMoney(left) === normalizeAccountMoney(right));
+}
+
 function AccountContextMoneyEditor({ field, label, value, savedValue, onApply, onUnappliedChange }: {
   field: "current_balance" | "pending_withdrawal_amount";
   label: string;
@@ -252,37 +256,64 @@ function AccountContextMoneyEditor({ field, label, value, savedValue, onApply, o
   const [draft, setDraft] = useState(value);
   const [error, setError] = useState("");
   const editStartValueRef = useRef(value);
-  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const valueButtonRef = useRef<HTMLButtonElement>(null);
+  const sessionActiveRef = useRef(false);
   const inputId = `account-context-${field.replaceAll("_", "-")}`;
-  const begin = () => { editStartValueRef.current = value; setDraft(value); setError(""); setEditing(true); };
+  const begin = () => {
+    if (sessionActiveRef.current) return;
+    editStartValueRef.current = value;
+    sessionActiveRef.current = true;
+    setDraft(value);
+    setError("");
+    setEditing(true);
+  };
   useEffect(() => {
     if (!editing) return;
     const frame = requestAnimationFrame(() => document.getElementById(inputId)?.focus());
     return () => cancelAnimationFrame(frame);
   }, [editing, inputId]);
-  const apply = () => {
+  const complete = (returnFocus: boolean) => {
+    if (!sessionActiveRef.current) return;
+    const initial = editStartValueRef.current;
+    if (sameAccountMoneyDraft(draft, initial)) {
+      sessionActiveRef.current = false;
+      onUnappliedChange(field, null);
+      setEditing(false);
+      setError("");
+      if (returnFocus) requestAnimationFrame(() => valueButtonRef.current?.focus());
+      return;
+    }
     const problem = accountMoneyError(draft);
     if (problem) { setError(problem); return; }
-    onApply(normalizeAccountMoney(draft));
+    sessionActiveRef.current = false;
+    // The footer may be the click-away target. Flush the draft update before
+    // its submit handler reads the native Account form state.
+    flushSync(() => onApply(normalizeAccountMoney(draft)));
     onUnappliedChange(field, null);
     setEditing(false);
     setError("");
-    requestAnimationFrame(() => editButtonRef.current?.focus());
+    if (returnFocus) requestAnimationFrame(() => valueButtonRef.current?.focus());
   };
-  const cancel = () => { setDraft(editStartValueRef.current); setError(""); setEditing(false); onUnappliedChange(field, null); requestAnimationFrame(() => editButtonRef.current?.focus()); };
+  const cancel = () => {
+    if (!sessionActiveRef.current) return;
+    sessionActiveRef.current = false;
+    setDraft(editStartValueRef.current);
+    setError("");
+    setEditing(false);
+    onUnappliedChange(field, null);
+    requestAnimationFrame(() => valueButtonRef.current?.focus());
+  };
   return <span className="account-context-money" data-pd-id={`accounts.editor.context.${field}`} onKeyDown={event => {
     if (!editing) return;
-    if (event.key === "Enter" && event.target instanceof HTMLInputElement) { event.preventDefault(); event.stopPropagation(); apply(); }
+    if (event.key === "Enter" && event.target instanceof HTMLInputElement) { event.preventDefault(); event.stopPropagation(); complete(true); }
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancel(); }
   }}>
     {editing ? <>
-      <FinancialTextInput ariaLabel={label} ariaInvalid={Boolean(error)} ariaDescribedBy={error ? `${inputId}-error` : undefined} dataPdId={`accounts.editor.context.${field}.input`} id={inputId} onBlur={() => {}} onChange={next => { setDraft(next); setError(""); onUnappliedChange(field, next === editStartValueRef.current ? null : next); }} sanitizeInput={false} value={draft} valueTone={financialInputTone(draft)} />
+      <FinancialTextInput ariaLabel={label} ariaInvalid={Boolean(error)} ariaDescribedBy={error ? `${inputId}-error` : undefined} dataPdId={`accounts.editor.context.${field}.input`} id={inputId} onBlur={() => complete(false)} onChange={next => { setDraft(next); setError(""); onUnappliedChange(field, sameAccountMoneyDraft(next, editStartValueRef.current) ? null : next); }} sanitizeInput={false} value={draft} valueTone={financialInputTone(draft)} />
       {error ? <small className="error-text" id={`${inputId}-error`} role="alert">{error}</small> : null}
-      <span className="account-context-money-actions"><button className={labStyles.secondaryButton} onClick={apply} type="button">Apply {label}</button><button className={labStyles.secondaryButton} onClick={cancel} type="button">Cancel edit</button></span>
     </> : <>
-      <span className="account-context-money-value" onDoubleClick={begin} title={`Double-click to edit ${label}`}>{accountMoneyDisplayValue(value) === "Unavailable" ? "Unavailable" : <FinancialValue value={accountMoneyDisplayValue(value)} />}</span>
-      <button aria-label={`Edit ${label}`} className={`${labStyles.secondaryButton} account-context-money-edit`} onClick={begin} ref={editButtonRef} type="button">Edit</button>
-      {value !== savedValue ? <small className="account-context-money-unsaved">Unsaved</small> : null}
+      <button aria-label={`Edit ${label}`} aria-describedby={`${inputId}-hint`} className="account-context-money-value" data-unsaved={!sameAccountMoneyDraft(value, savedValue)} onDoubleClick={begin} onKeyDown={event => { if (["Enter", " ", "F2"].includes(event.key)) { event.preventDefault(); begin(); } }} onPointerUp={event => { if (event.pointerType === "touch") begin(); }} ref={valueButtonRef} title={`Double-click to edit ${label}`} type="button">{accountMoneyDisplayValue(value) === "Unavailable" ? "Unavailable" : <FinancialValue value={accountMoneyDisplayValue(value)} />}</button>
+      <span className="sr-only" id={`${inputId}-hint`}>{!sameAccountMoneyDraft(value, savedValue) ? "Unsaved draft. Use Workbench Save to persist." : "Press Enter to edit; double-click with a pointer or tap on touch."}</span>
     </>}
   </span>;
 }
@@ -1179,26 +1210,38 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
     if (saveInFlightRef.current || isSaving || isArchiving) return false;
     setErrorMessage("");
     const isEditing = Boolean(selectedId);
-    const unAppliedContextInput = editorRef.current?.querySelector<HTMLInputElement>(".account-context-money input");
-    if (unAppliedContextInput) {
-      setErrorMessage("Apply or cancel the Account context amount edit before saving.");
-      unAppliedContextInput.focus();
-      return false;
+    const activeContextInput = editorRef.current?.querySelector<HTMLInputElement>(".account-context-money input");
+    let submitFormState = formState;
+    if (activeContextInput) {
+      const problem = accountMoneyError(activeContextInput.value);
+      if (problem) {
+        setErrorMessage(`Correct ${activeContextInput.getAttribute("aria-label") ?? "the Account context amount"} before saving.`);
+        activeContextInput.focus();
+        return false;
+      }
+      // The input normally commits on blur before the footer submit event.
+      // Keep a synchronous fallback for keyboard/programmatic form submission.
+      const context = activeContextInput.closest<HTMLElement>('[data-pd-id^="accounts.editor.context."]');
+      const field = context?.dataset.pdId?.split(".").at(-1);
+      if (field === "current_balance" || field === "pending_withdrawal_amount") {
+        submitFormState = { ...submitFormState, [field]: normalizeAccountMoney(activeContextInput.value) };
+      }
+      activeContextInput.blur();
     }
-    if(accountMoneyError(formState.current_balance)||accountMoneyError(formState.pending_withdrawal_amount)) {
+    if(accountMoneyError(submitFormState.current_balance)||accountMoneyError(submitFormState.pending_withdrawal_amount)) {
       setActiveAccountStage("balances");
       setErrorMessage("Correct the Account money fields before saving.");
-      requestAnimationFrame(() => document.getElementById(accountMoneyError(formState.current_balance) ? "account-current-balance" : "account-pending-withdrawal")?.focus());
+      requestAnimationFrame(() => document.getElementById(accountMoneyError(submitFormState.current_balance) ? "account-current-balance" : "account-pending-withdrawal")?.focus());
       return false;
     }
-    if (!isEditing && !formState.catalogue_id) {
+    if (!isEditing && !submitFormState.catalogue_id) {
       setActiveAccountStage("overview");
       setErrorMessage("Select an account from the Fund Manager Account Catalogue.");
       requestAnimationFrame(() => editorRef.current?.querySelector<HTMLSelectElement>('select[aria-label="Account"]')?.focus());
       return false;
     }
-    const commissionError = formState.type === "Exchange"
-      ? exchangeCommissionError(formState.commission_rate)
+    const commissionError = submitFormState.type === "Exchange"
+      ? exchangeCommissionError(submitFormState.commission_rate)
       : undefined;
     if (commissionError) {
       setActiveAccountStage("commission");
@@ -1209,8 +1252,8 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
       });
       return false;
     }
-    const needsSignupDefinition = formState.type === "Bookie"
-      && formState.signup_offer_status === "Yes"
+    const needsSignupDefinition = submitFormState.type === "Bookie"
+      && submitFormState.signup_offer_status === "Yes"
       && selectedSignupOfferActions.length === 0;
     const linkedSignupOffer = selectedOfferActions.find(
       (action) => `${action.source}:${action.preset_id}` === signupOfferSourceId
@@ -1233,15 +1276,15 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
         method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...formState,
-          restrictions: isBankAccount ? [] : formState.restrictions,
+          ...submitFormState,
+          restrictions: isBankAccount ? [] : submitFormState.restrictions,
           commission_rate:
-            formState.type === "Exchange"
-              ? formState.commission_rate
+            submitFormState.type === "Exchange"
+              ? submitFormState.commission_rate
               : undefined,
-          status: formState.lifecycle_status,
+          status: submitFormState.lifecycle_status,
           expected_updated_at: isEditing ? selectedRow?.updated_at : undefined,
-          access_observed_at: fromDateTimeLocalValue(formState.access_observed_at),
+          access_observed_at: fromDateTimeLocalValue(submitFormState.access_observed_at),
         }),
       });
 
@@ -1251,10 +1294,10 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
       }
 
       const saved = (await response.json()) as AccountRecord;
-      if (formState.type === "Exchange") {
+      if (submitFormState.type === "Exchange") {
         const commission = {
           exchange_name: saved.account,
-          commission_rate: formState.commission_rate,
+          commission_rate: submitFormState.commission_rate,
         };
         const nextCommissions = [
           ...exchangeCommissionsRef.current.filter(

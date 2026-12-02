@@ -69,6 +69,14 @@ test("Account footer controls, aside edits and Actions row paint follow the shar
     await page.goto(`/profiles/${profile}/tracker/accounts?record=ACC-BOOK-A`);
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     const currentEditor = page.locator('[data-pd-id="accounts.editor.workbench-surface"]');
+    await expect(currentEditor.locator('.account-context-money-actions, .account-context-money-edit')).toHaveCount(0);
+    const valueBounds = await currentEditor.locator('[data-pd-id="accounts.editor.context.current_balance"] .account-context-money-value').evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      return { left: rect.left, right: rect.right, height: rect.height };
+    });
+    expect(valueBounds.left).toBeGreaterThanOrEqual(0);
+    expect(valueBounds.right).toBeLessThanOrEqual(width + 1);
+    expect(valueBounds.height).toBeGreaterThanOrEqual(44);
     const currentFooter = currentEditor.locator('[data-pd-id="accounts.editor.footer"]');
     await currentFooter.locator("details > summary").click();
     const boxes = await currentFooter.locator('details > summary, .workflow-editor-footer-primary > button').evaluateAll(elements => elements.slice(0, 3).map(element => { const r = element.getBoundingClientRect(); return { x: r.x, right: r.right, y: r.y, height: r.height }; }));
@@ -131,26 +139,27 @@ test("Account context edits remain drafts across stages and save with exact audi
   await current.locator('.account-context-money-value').dblclick();
   await current.locator('input').fill("52.34");
   await current.locator('input').press("Enter");
-  await expect(current).toContainText("Unsaved");
+  await expect(current.locator('.account-context-money-value')).toContainText("52.34");
+  await expect(current.locator('.account-context-money-value')).toHaveAttribute("data-unsaved", "true");
   await expect(editor.locator('[data-pd-id="accounts.editor.panel.access"]')).toBeVisible();
   expect((await (await page.request.get(endpoint)).json()).current_balance).toBe(original.current_balance);
 
   const pending = editor.locator('[data-pd-id="accounts.editor.context.pending_withdrawal_amount"]');
-  await pending.getByRole("button", { name: "Edit Pending withdrawal" }).click();
+  await pending.getByRole("button", { name: "Edit Pending withdrawal" }).dblclick();
   await pending.locator('input').fill("9.99");
   await pending.locator('input').press("Escape");
   await expect(pending).not.toContainText("9.99");
-  await pending.getByRole("button", { name: "Edit Pending withdrawal" }).click();
+  await pending.getByRole("button", { name: "Edit Pending withdrawal" }).dblclick();
   await pending.locator('input').fill("1.234");
   await pending.locator('input').press("Enter");
   await expect(pending.getByRole("alert")).toContainText("at most two decimal places");
   await expect(pending.locator('input')).toHaveValue("1.234");
   await editor.locator('[data-pd-id="accounts.editor.footer"] button[type="submit"]').click();
-  await expect(editor).toContainText("Apply or cancel the Account context amount edit before saving.");
+  await expect(editor).toContainText("Correct Pending withdrawal before saving.");
   await expect(pending.locator('input')).toHaveValue("1.234");
   await pending.locator('input').fill("3.50");
-  await pending.getByRole("button", { name: "Apply Pending withdrawal" }).click();
-  await expect(pending).toContainText("Unsaved");
+  await pending.locator('input').press("Enter");
+  await expect(pending.locator('.account-context-money-value')).toContainText("3.50");
   await editor.locator('[data-pd-id="accounts.editor.stage.history"]').click();
   await editor.locator('[data-pd-id="accounts.editor.panel.history"] textarea').last().fill("Synthetic audit note");
   await editor.locator('[data-pd-id="accounts.editor.stage.balances"]').click();
@@ -182,11 +191,128 @@ test("Account context editors work from the conditional Commission stage", async
   await editor.locator('[data-pd-id="accounts.editor.stage.commission"]').click();
   for (const [field, label] of [["current_balance", "Current balance"], ["pending_withdrawal_amount", "Pending withdrawal"]] as const) {
     const context = editor.locator(`[data-pd-id="accounts.editor.context.${field}"]`);
-    await context.getByRole("button", { name: `Edit ${label}` }).click();
+    await context.getByRole("button", { name: `Edit ${label}` }).dblclick();
     await expect(context.locator('input')).toBeFocused();
     await context.locator('input').press("Escape");
     await expect(editor.locator('[data-pd-id="accounts.editor.panel.commission"]')).toBeVisible();
   }
+});
+
+test("Account context Enter, click-away and direct Save use one native money write", async ({ page }) => {
+  const accountId = "ACC-BOOK-A";
+  const endpoint = `/api/profiles/${profile}/accounts/${accountId}`;
+  const original = await (await page.request.get(endpoint)).json() as Record<string, string>;
+  const initialHistory = await (await page.request.get(`${endpoint}/history`)).json() as unknown[];
+  let writes = 0;
+  await page.route(`**${endpoint}`, async route => {
+    if (route.request().method() === "PUT") writes += 1;
+    await route.continue();
+  });
+  await page.goto(`/profiles/${profile}/tracker/accounts?record=${accountId}`);
+  const editor = page.locator('[data-pd-id="accounts.editor.workbench-surface"]');
+  const current = editor.locator('[data-pd-id="accounts.editor.context.current_balance"]');
+  const pending = editor.locator('[data-pd-id="accounts.editor.context.pending_withdrawal_amount"]');
+  await current.getByRole("button", { name: "Edit Current balance" }).dblclick();
+  await current.locator("input").fill(String(Number(original.current_balance)));
+  await current.locator("input").press("Enter");
+  await expect(current.locator('.account-context-money-value')).toHaveAttribute("data-unsaved", "false");
+  await current.getByRole("button", { name: "Edit Current balance" }).dblclick();
+  await current.locator("input").fill("54.25");
+  const historyStage = editor.locator('[data-pd-id="accounts.editor.stage.history"]');
+  await historyStage.click();
+  await expect(current.locator('.account-context-money-value')).toContainText("54.25");
+  await expect(historyStage).toBeFocused();
+  await expect(editor.locator('[data-pd-id="accounts.editor.panel.history"]')).toBeVisible();
+  await pending.getByRole("button", { name: "Edit Pending withdrawal" }).dblclick();
+  await pending.locator("input").fill("6.75");
+  expect(writes).toBe(0);
+  expect((await (await page.request.get(endpoint)).json()).current_balance).toBe(original.current_balance);
+  expect(await (await page.request.get(`${endpoint}/history`)).json() as unknown[]).toHaveLength(initialHistory.length);
+  await editor.locator('[data-pd-id="accounts.editor.footer"] button[type="submit"]').click();
+  await expect(editor).toHaveCount(0);
+  expect(writes).toBe(1);
+  const saved = await (await page.request.get(endpoint)).json() as Record<string, string>;
+  expect(saved.current_balance).toBe("54.25");
+  expect(saved.pending_withdrawal_amount).toBe("6.75");
+  const history = await (await page.request.get(`${endpoint}/history`)).json() as Array<{ payload: Record<string, unknown> }>;
+  expect(history).toHaveLength(initialHistory.length + 1);
+  expect(history[0].payload.money_changes).toEqual({
+    current_balance: { before: original.current_balance, after: "54.25" },
+    pending_withdrawal_amount: { before: original.pending_withdrawal_amount, after: "6.75" },
+  });
+  await page.goto(`/profiles/${profile}/tracker/accounts?record=${accountId}`);
+  await expect(page.locator('[data-pd-id="accounts.editor.context.current_balance"] .account-context-money-value')).toContainText("54.25");
+  await expect(page.locator('[data-pd-id="accounts.editor.context.pending_withdrawal_amount"] .account-context-money-value')).toContainText("6.75");
+});
+
+test("Account context Escape prevents blur acceptance and invalid input stays editable", async ({ page }) => {
+  const endpoint = `/api/profiles/${profile}/accounts/ACC-BOOK-A`;
+  const original = await (await page.request.get(endpoint)).json() as Record<string, string>;
+  await page.goto(`/profiles/${profile}/tracker/accounts?record=ACC-BOOK-A`);
+  const editor = page.locator('[data-pd-id="accounts.editor.workbench-surface"]');
+  const current = editor.locator('[data-pd-id="accounts.editor.context.current_balance"]');
+  await current.getByRole("button", { name: "Edit Current balance" }).dblclick();
+  await current.locator("input").fill("77.00");
+  await current.locator("input").press("Escape");
+  await editor.locator('[data-pd-id="accounts.editor.stage.access"]').click();
+  await expect(current.locator('.account-context-money-value')).toContainText(original.current_balance);
+  await current.getByRole("button", { name: "Edit Current balance" }).dblclick();
+  await current.locator("input").fill("1.234");
+  await editor.locator('[data-pd-id="accounts.editor.stage.history"]').click();
+  await expect(current.locator("input")).toHaveValue("1.234");
+  await expect(current.getByRole("alert")).toContainText("at most two decimal places");
+  await current.locator("input").press("Escape");
+  await editor.locator('[data-pd-id="accounts.editor.footer"]').getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  expect((await (await page.request.get(endpoint)).json()).current_balance).toBe(original.current_balance);
+});
+
+test("Equivalent Account money formatting is a clean no-op", async ({ page }) => {
+  const endpoint = `/api/profiles/${profile}/accounts/ACC-BOOK-A`;
+  const original = await (await page.request.get(endpoint)).json() as Record<string, string>;
+  const historyBefore = await (await page.request.get(`${endpoint}/history`)).json() as unknown[];
+  await page.goto(`/profiles/${profile}/tracker/accounts?record=ACC-BOOK-A`);
+  const editor = page.locator('[data-pd-id="accounts.editor.workbench-surface"]');
+  const current = editor.locator('[data-pd-id="accounts.editor.context.current_balance"]');
+  await current.getByRole("button", { name: "Edit Current balance" }).dblclick();
+  await current.locator("input").fill(String(Number(original.current_balance)));
+  await current.locator("input").press("Enter");
+  await expect(current.locator('.account-context-money-value')).toHaveAttribute("data-unsaved", "false");
+  await editor.locator('[data-pd-id="accounts.editor.footer"]').getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Discard changes?" })).toHaveCount(0);
+  expect((await (await page.request.get(endpoint)).json()).current_balance).toBe(original.current_balance);
+  expect(await (await page.request.get(`${endpoint}/history`)).json() as unknown[]).toHaveLength(historyBefore.length);
+});
+
+test("Unavailable Account amounts remain editable and explicit zero stays distinct", async ({ page }) => {
+  const endpoint = `/api/profiles/${profile}/accounts/ACC-BOOK-A`;
+  const original = await (await page.request.get(endpoint)).json() as Record<string, string>;
+  const prepared = await page.request.put(endpoint, { data: {
+    ...original, current_balance: "", pending_withdrawal_amount: "", expected_updated_at: original.updated_at,
+  } });
+  expect(prepared.status()).toBe(200);
+  await page.goto(`/profiles/${profile}/tracker/accounts?record=ACC-BOOK-A`);
+  const editor = page.locator('[data-pd-id="accounts.editor.workbench-surface"]');
+  for (const field of ["current_balance", "pending_withdrawal_amount"] as const) {
+    const context = editor.locator(`[data-pd-id="accounts.editor.context.${field}"]`);
+    await expect(context.locator('.account-context-money-value')).toContainText("Unavailable");
+    await context.getByRole("button", { name: field === "current_balance" ? "Edit Current balance" : "Edit Pending withdrawal" }).dblclick();
+    await context.locator("input").fill("0");
+    await context.locator("input").press("Enter");
+    // The accepted shared financial formatter renders a recorded zero as £ -.
+    // It must remain distinct from the unavailable placeholder and persist as 0.00.
+    await expect(context.locator('.account-context-money-value')).toContainText("£ -");
+    await expect(context.locator('.account-context-money-value')).not.toContainText("Unavailable");
+  }
+  const beforeSave = await (await page.request.get(endpoint)).json() as Record<string, string>;
+  expect(beforeSave.current_balance).toBe("");
+  expect(beforeSave.pending_withdrawal_amount).toBe("");
+  await editor.locator('[data-pd-id="accounts.editor.footer"] button[type="submit"]').click();
+  await expect(editor).toHaveCount(0);
+  const saved = await (await page.request.get(endpoint)).json() as Record<string, string>;
+  expect(saved.current_balance).toBe("0.00");
+  expect(saved.pending_withdrawal_amount).toBe("0.00");
 });
 
 test("Account aside retains an unsaved amount through rejected Save and stale-version conflict", async ({ page }) => {
@@ -197,10 +323,10 @@ test("Account aside retains an unsaved amount through rejected Save and stale-ve
   await page.goto(`/profiles/${profile}/tracker/accounts?record=${accountId}`);
   const editor = page.locator('[data-pd-id="accounts.editor.workbench-surface"]');
   const context = editor.locator('[data-pd-id="accounts.editor.context.current_balance"]');
-  await context.getByRole("button", { name: "Edit Current balance" }).click();
+  await context.getByRole("button", { name: "Edit Current balance" }).dblclick();
   await context.locator("input").fill(attempted);
   await context.locator("input").press("Enter");
-  await expect(context).toContainText("Unsaved");
+  await expect(context.locator('.account-context-money-value')).toHaveAttribute("data-unsaved", "true");
   let rejectOnce = true;
   await page.route(`**${endpoint}`, async route => {
     if (route.request().method() === "PUT" && rejectOnce) {
@@ -210,19 +336,19 @@ test("Account aside retains an unsaved amount through rejected Save and stale-ve
   });
   await editor.locator('[data-pd-id="accounts.editor.footer"] button[type="submit"]').click();
   await expect(editor.getByRole("alert")).toContainText("Synthetic retryable failure");
-  await expect(context).toContainText("Unsaved");
+  await expect(context.locator('.account-context-money-value')).toHaveAttribute("data-unsaved", "true");
   expect((await (await page.request.get(endpoint)).json()).current_balance).toBe(original.current_balance);
   await page.unroute(`**${endpoint}`);
   const concurrent = await page.request.put(endpoint, { data: { ...original, notes: "Synthetic concurrent Account note", expected_updated_at: original.updated_at } });
   expect(concurrent.status()).toBe(200);
   await editor.locator('[data-pd-id="accounts.editor.footer"] button[type="submit"]').click();
   await expect(editor.getByRole("alert")).toContainText("changed elsewhere");
-  await expect(context).toContainText("Unsaved");
+  await expect(context.locator('.account-context-money-value')).toHaveAttribute("data-unsaved", "true");
   expect((await (await page.request.get(endpoint)).json()).current_balance).toBe(original.current_balance);
   await page.reload();
   const freshEditor = page.locator('[data-pd-id="accounts.editor.workbench-surface"]');
   const freshContext = freshEditor.locator('[data-pd-id="accounts.editor.context.current_balance"]');
-  await freshContext.getByRole("button", { name: "Edit Current balance" }).click();
+  await freshContext.getByRole("button", { name: "Edit Current balance" }).dblclick();
   await freshContext.locator("input").fill(attempted);
   await freshContext.locator("input").press("Enter");
   await freshEditor.locator('[data-pd-id="accounts.editor.footer"] button[type="submit"]').click();
@@ -238,7 +364,7 @@ test("Account context money editing stays on every stage and field Escape restor
     await editor.locator(`[data-pd-id="accounts.editor.stage.${stage}"]`).click();
     for (const [field, label] of [["current_balance", "Current balance"], ["pending_withdrawal_amount", "Pending withdrawal"]] as const) {
       const context = editor.locator(`[data-pd-id="accounts.editor.context.${field}"]`);
-      await context.getByRole("button", { name: `Edit ${label}` }).click();
+      await context.getByRole("button", { name: `Edit ${label}` }).dblclick();
       await context.locator("input").fill("8.25");
       await context.locator("input").press("Escape");
       await expect(editor.locator(`[data-pd-id="accounts.editor.panel.${stage}"]`)).toBeVisible();
@@ -253,7 +379,7 @@ test("unapplied Account amounts join guarded exit and whole-draft Revert", async
   const editor = page.locator('[data-pd-id="accounts.editor.workbench-surface"]');
   const current = editor.locator('[data-pd-id="accounts.editor.context.current_balance"]');
   const pending = editor.locator('[data-pd-id="accounts.editor.context.pending_withdrawal_amount"]');
-  await current.getByRole("button", { name: "Edit Current balance" }).click();
+  await current.getByRole("button", { name: "Edit Current balance" }).dblclick();
   await editor.locator('[data-pd-id="accounts.editor.footer"]').getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(editor).toHaveCount(0); // Opening an unchanged field is not dirty.
 
@@ -261,24 +387,25 @@ test("unapplied Account amounts join guarded exit and whole-draft Revert", async
   const workbench = page.locator('[data-pd-id="accounts.editor.workbench-surface"]');
   const currentAgain = workbench.locator('[data-pd-id="accounts.editor.context.current_balance"]');
   const pendingAgain = workbench.locator('[data-pd-id="accounts.editor.context.pending_withdrawal_amount"]');
-  await currentAgain.getByRole("button", { name: "Edit Current balance" }).click();
+  await currentAgain.getByRole("button", { name: "Edit Current balance" }).dblclick();
   await currentAgain.locator("input").fill("61.75");
   await workbench.locator('[data-pd-id="accounts.editor.footer"]').getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Discard changes?" })).toBeVisible();
   await page.getByRole("dialog", { name: "Discard changes?" }).getByRole("button", { name: "Keep editing", exact: true }).click();
-  await expect(currentAgain.locator("input")).toHaveValue("61.75");
+  await expect(currentAgain.locator('.account-context-money-value')).toContainText("61.75");
   await workbench.locator('[data-pd-id="accounts.editor.stage.history"]').click();
   const note = workbench.locator('[data-pd-id="accounts.editor.panel.history"] textarea').last();
   await note.fill("Retain this synthetic note");
-  await pendingAgain.getByRole("button", { name: "Edit Pending withdrawal" }).click();
+  await pendingAgain.getByRole("button", { name: "Edit Pending withdrawal" }).dblclick();
   await pendingAgain.locator("input").fill("4.25");
   await workbench.locator('[data-pd-id="accounts.editor.footer"]').getByRole("button", { name: "Cancel", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Discard changes?" });
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Keep editing", exact: true }).click();
-  await expect(currentAgain.locator("input")).toHaveValue("61.75");
-  await expect(pendingAgain.locator("input")).toHaveValue("4.25");
+  await expect(currentAgain.locator('.account-context-money-value')).toContainText("61.75");
+  await expect(pendingAgain.locator('.account-context-money-value')).toContainText("4.25");
   await expect(note).toHaveValue("Retain this synthetic note");
+  await currentAgain.getByRole("button", { name: "Edit Current balance" }).dblclick();
   await currentAgain.locator("input").fill("1.234");
   await currentAgain.locator("input").press("Enter");
   await expect(currentAgain.getByRole("alert")).toBeVisible();
@@ -297,43 +424,40 @@ test("unapplied Account amounts join guarded exit and whole-draft Revert", async
   await page.goto(`/profiles/${profile}/tracker/accounts?record=ACC-BOOK-A`);
   const finalEditor = page.locator('[data-pd-id="accounts.editor.workbench-surface"]');
   const finalCurrent = finalEditor.locator('[data-pd-id="accounts.editor.context.current_balance"]');
-  await finalCurrent.getByRole("button", { name: "Edit Current balance" }).click();
+  await finalCurrent.getByRole("button", { name: "Edit Current balance" }).dblclick();
   await finalCurrent.locator("input").fill("70.00");
   await page.getByRole("link", { name: "Reports" }).first().click();
   await expect(page.getByRole("dialog", { name: "Discard changes?" })).toBeVisible();
   await page.getByRole("dialog", { name: "Discard changes?" }).getByRole("button", { name: "Keep editing", exact: true }).click();
-  await expect(finalCurrent.locator("input")).toHaveValue("70.00");
+  await expect(finalCurrent.locator('.account-context-money-value')).toContainText("70.00");
   await finalEditor.locator('[data-pd-id="accounts.editor.footer"]').getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("dialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes" }).click();
   await expect(finalEditor).toHaveCount(0);
 });
 
-test("Account inline actions keep Escape local and use flat shared controls", async ({ page }) => {
+test("Account amount-only controls keep Escape local and remain keyboard/touch accessible", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/profiles/${profile}/tracker/accounts?record=ACC-BOOK-A`);
   const editor = page.locator('[data-pd-id="accounts.editor.workbench-surface"]');
   await editor.locator('[data-pd-id="accounts.editor.stage.history"]').click();
   const note = editor.locator('[data-pd-id="accounts.editor.panel.history"] textarea').last();
   await note.fill("Retain another synthetic note");
-  for (const [field, label, action] of [
-    ["current_balance", "Current balance", "Apply Current balance"],
-    ["pending_withdrawal_amount", "Pending withdrawal", "Cancel edit"],
+  for (const [field, label] of [
+    ["current_balance", "Current balance"],
+    ["pending_withdrawal_amount", "Pending withdrawal"],
   ] as const) {
     const context = editor.locator(`[data-pd-id="accounts.editor.context.${field}"]`);
     const edit = context.getByRole("button", { name: `Edit ${label}` });
     const geometry = await edit.evaluate(element => { const style = getComputedStyle(element); return { radius: style.borderRadius, height: element.getBoundingClientRect().height }; });
-    expect(geometry.radius).toBe("10px");
-    expect(geometry.height).toBeGreaterThanOrEqual(40);
+    expect(geometry.radius).toBe("0px");
+    expect(geometry.height).toBeGreaterThanOrEqual(44);
     await edit.hover();
     expect(await edit.evaluate(element => getComputedStyle(element).transform)).toBe("none");
-    await edit.click();
+    await edit.focus();
+    await edit.press("Enter");
+    await expect(context.locator("input")).toBeFocused();
     await context.locator("input").fill("8.25");
-    const actionButton = context.getByRole("button", { name: action });
-    expect(await actionButton.evaluate(element => getComputedStyle(element).borderRadius)).toBe("10px");
-    await actionButton.hover();
-    expect(await actionButton.evaluate(element => getComputedStyle(element).transform)).toBe("none");
-    await actionButton.focus();
-    await actionButton.press("Escape");
+    await context.locator("input").press("Escape");
     await expect(context.locator("input")).toHaveCount(0);
     await expect(edit).toBeFocused();
     const focused = await edit.evaluate(element => getComputedStyle(element).outlineStyle);
@@ -343,21 +467,38 @@ test("Account inline actions keep Escape local and use flat shared controls", as
   }
   const evidence = "data/private/evidence/cp117-account-aside-followup";
   await mkdir(evidence, { recursive: true });
-  await editor.getByRole("button", { name: "Edit Current balance" }).click();
+  await editor.getByRole("button", { name: "Edit Current balance" }).dblclick();
   await page.screenshot({ path: join(evidence, "account-aside-actions-1440.png"), fullPage: true });
   await editor.locator('[data-pd-id="accounts.editor.context.current_balance"] input').press("Escape");
   await page.setViewportSize({ width: 390, height: 844 });
   const mobileEdit = editor.getByRole("button", { name: "Edit Current balance" });
   const mobile = await mobileEdit.evaluate(element => { const style = getComputedStyle(element); const r = element.getBoundingClientRect(); return { radius: style.borderRadius, height: r.height, left: r.left, right: r.right }; });
-  expect(mobile.radius).toBe("10px");
-  expect(mobile.height).toBeGreaterThanOrEqual(40);
+  expect(mobile.radius).toBe("0px");
+  expect(mobile.height).toBeGreaterThanOrEqual(44);
   expect(mobile.left).toBeGreaterThanOrEqual(0);
   expect(mobile.right).toBeLessThanOrEqual(391);
-  await mobileEdit.click();
-  const mobileActions = await editor.locator('[data-pd-id="accounts.editor.context.current_balance"] .account-context-money-actions button').evaluateAll(elements => elements.map(element => { const style = getComputedStyle(element); const r = element.getBoundingClientRect(); return { radius: style.borderRadius, height: r.height, left: r.left, right: r.right }; }));
-  expect(mobileActions).toHaveLength(2);
-  expect(mobileActions.every(action => action.radius === "10px" && action.height >= 40 && action.left >= 0 && action.right <= 391)).toBe(true);
+  await mobileEdit.evaluate(element => element.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" })));
+  await expect(editor.locator('[data-pd-id="accounts.editor.context.current_balance"] input')).toBeFocused();
+  await expect(editor.locator('.account-context-money-actions, .account-context-money-edit')).toHaveCount(0);
   await page.screenshot({ path: join(evidence, "account-aside-actions-390.png"), fullPage: true });
+});
+
+test("Account amount opens from a genuine mobile touch tap", async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: process.env.OPENFORGE_CP117_BASE_URL ?? "http://127.0.0.1:3127", hasTouch: true, viewport: { width: 390, height: 844 } });
+  try {
+    const touchPage = await context.newPage();
+    await touchPage.addInitScript(() => localStorage.setItem("pd-required-storage-notice", "acknowledged"));
+    await touchPage.goto(process.env.OPENFORGE_CP117_AUTH_URL ?? "http://127.0.0.1:9127/");
+    await touchPage.goto(`/profiles/${profile}/tracker/accounts?record=ACC-BOOK-A`);
+    const amount = touchPage.locator('[data-pd-id="accounts.editor.context.current_balance"]');
+    await amount.getByRole("button", { name: "Edit Current balance" }).tap();
+    await expect(amount.locator("input")).toBeFocused();
+    await amount.locator("input").fill("8.25");
+    await amount.locator("input").press("Escape");
+    await expect(amount.locator('.account-context-money-value')).toBeFocused();
+  } finally {
+    await context.close();
+  }
 });
 
 test("all owned and combined ledgers paint each direct record cell on hover and selection", async ({ page }) => {

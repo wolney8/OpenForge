@@ -2,6 +2,12 @@
 
 Complete this for every feature, bug fix, component, fixture-backed UI, route or page change.
 
+## 2 December owner-approved Account amount-only inline editing — #118/#106
+
+- [x] Reused the native Account draft, money parser, Workbench guard and footer Save for Current balance and Pending withdrawal; removed visible Edit/Apply/Cancel rows.
+- [x] Kept value-only keyboard/touch activation, single Enter/blur acceptance, field-local Escape, equivalent-format no-op, valid direct Save, invalid-draft retention and audit only after native Save in the focused synthetic browser contract.
+- [x] Final synthetic browser 13/13 and flag-OFF 10/10 passed. Desktop 2048 dark, 1440 light and 390 dark captures were inspected; real mobile touch was exercised. Web units 764/764, typecheck, isolated production build and changed-component lint passed. ACCOUNT-BALANCE-HISTORY-001a is complete for the clarified interaction; owner whole-editor acceptance and manual screen-reader verification remain separate.
+
 ## 2 December Account aside source-review follow-up — #118/#106
 
 - [x] Reopened ACCOUNT-BALANCE-HISTORY-001a/b and 683.WB9 while preserving completed footer, row and atomic money-write evidence. Reproduced pill/hover styling and mixed-precision endpoint ordering; root mypy identified the Request typing defect.
