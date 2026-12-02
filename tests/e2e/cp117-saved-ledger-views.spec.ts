@@ -126,6 +126,26 @@ test("saved view: stale browser Save retains working order", async ({ browser })
   await context.close();
 });
 
+test("saved view: failed Save retains the working layout for retry", async ({ page }) => {
+  await openSession(page);
+  await page.goto("/tracker/accounts");
+  await page.locator('[data-pd-id="combined.accounts.columns"]').click();
+  await page.locator('[data-pd-id="accounts.column-order"]').getByRole("button", { name: "Move Account ID right" }).click();
+  await page.locator('[data-pd-id="combined.accounts.columns"]').click();
+  const grid = page.locator("table.data-table").first();
+  await expect(grid.locator("thead th").nth(2)).toContainText("Account ID");
+  await page.route("**/fund-manager/ledger-views/accounts*", async route => {
+    if (route.request().method() === "PUT") await route.fulfill({ status: 503, json: { detail: "Synthetic saved-view outage" } });
+    else await route.continue();
+  });
+  await page.getByRole("button", { name: "Save View", exact: true }).click();
+  await expect(page.getByText("Synthetic saved-view outage", { exact: true })).toBeVisible();
+  await expect(grid.locator("thead th").nth(2)).toContainText("Account ID");
+  await page.unrouteAll();
+  await page.getByRole("button", { name: "Save View", exact: true }).click();
+  await expect(page.getByText("View saved", { exact: true })).toBeVisible();
+});
+
 test("saved view: revoked combined Profile is disclosed and never applied on Load", async ({ page }) => {
   await openSession(page);
   await page.goto("/tracker/accounts");
