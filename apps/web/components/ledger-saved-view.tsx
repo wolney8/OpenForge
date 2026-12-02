@@ -42,7 +42,7 @@ export function useLedgerSavedView(module: CombinedLedgerModule, profileId: stri
     void fetch(url, { credentials: "include", cache: "no-store" }).then(async response => {
       if (!response.ok) throw new Error(`Saved view unavailable (${response.status})`);
       return response.json() as Promise<SavedResponse>;
-    }).then(result => { if (current) setLoaded({ url, response: result }); }).catch(error => { if (current) setMessage(error instanceof Error ? error.message : "Saved view unavailable"); });
+    }).then(result => { if (current) { setLoaded({ url, response: result }); if (result.unavailable_profile_filter) setMessage("The saved Profile filter is no longer available. Choose an authorised Profile and save a new view."); } }).catch(error => { if (current) setMessage(error instanceof Error ? error.message : "Saved view unavailable"); });
     return () => { current = false; };
   }, [url, readAttempt]);
   const retry = useCallback(() => {
@@ -64,12 +64,25 @@ export function useLedgerSavedView(module: CombinedLedgerModule, profileId: stri
     } catch (error) { setMessage(error instanceof Error ? error.message : "View save failed"); }
     finally { setBusy(false); }
   }, [saved, busy, url, capture]);
-  const load = useCallback(() => {
-    if (!saved?.snapshot) { setMessage("No saved view available"); return; }
-    if (saved.unavailable_profile_filter) { setMessage("The saved Profile filter is no longer available. Choose an authorised Profile and save a new view."); return; }
-    apply(saved.snapshot);
-    setMessage("Saved view loaded");
-  }, [saved, apply]);
+  const load = useCallback(async () => {
+    if (!saved?.snapshot || busy) { setMessage("No saved view available"); return; }
+    setBusy(true); setMessage("Loading saved view…");
+    try {
+      const response = await fetch(url, { credentials: "include", cache: "no-store" });
+      if (!response.ok) throw new Error(`Saved view unavailable (${response.status})`);
+      const current = await response.json() as SavedResponse;
+      setLoaded({ url, response: current });
+      if (current.unavailable_profile_filter) {
+        setMessage("The saved Profile filter is no longer available. Choose an authorised Profile and save a new view.");
+      } else if (!current.snapshot) {
+        setMessage("No saved view available");
+      } else {
+        apply(current.snapshot);
+        setMessage("Saved view loaded");
+      }
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Saved view unavailable"); }
+    finally { setBusy(false); }
+  }, [saved, busy, url, apply]);
   return { save, load, retry, busy, message, hasSaved: Boolean(saved?.snapshot), loading: saved === null };
 }
 
@@ -77,7 +90,7 @@ export function LedgerSavedViewActions({ view, id }: { view: ReturnType<typeof u
   if (!ledgerSavedViewsEnabled) return null;
   return <>
     <DesignLedgerToolbarAction dataPdId={`${id}.save-view`} disabled={view.busy || view.loading} onClick={() => void view.save()}>Save View</DesignLedgerToolbarAction>
-    <DesignLedgerToolbarAction dataPdId={`${id}.load-view`} disabled={view.busy || view.loading || !view.hasSaved} onClick={view.load}>Load Saved View</DesignLedgerToolbarAction>
+    <DesignLedgerToolbarAction dataPdId={`${id}.load-view`} disabled={view.busy || view.loading || !view.hasSaved} onClick={() => void view.load()}>Load Saved View</DesignLedgerToolbarAction>
     {view.message && (view.message.includes("failed") || view.message.includes("unavailable") || view.message.includes("changed")) ? <DesignLedgerToolbarAction dataPdId={`${id}.retry-view-read`} onClick={view.retry}>Retry saved view read</DesignLedgerToolbarAction> : null}
     {view.message ? <span className="ledger-saved-view-status" aria-live="polite" role={view.message.includes("failed") || view.message.includes("unavailable") || view.message.includes("changed") ? "alert" : "status"}>{view.message}</span> : null}
   </>;

@@ -1,6 +1,14 @@
 # Plum Duff Ledger Modal Parity Contract
 
-_Last updated: 2026-11-26_
+_Last updated: 2026-12-02_
+
+## CP-117 column order and durable view candidate — 2026-12-02
+
+The approved Lab ledger interaction permits pointer column reordering and an accessible keyboard/touch move control while retaining resize and optional-column visibility. In real V2, stable column keys must preserve header/cell/selection/edit/warning identity in six owned and six combined contexts. Combined Profile remains leading and Actions remains last; only the established hideable columns may be hidden. Ordinary column widths retain production limits.
+
+One server-owned, versioned snapshot is keyed by authenticated viewer, ledger, and explicit owned Profile or combined scope. It stores only order, widths, visibility, supported filters/search/sort and the local combined Profile filter. Initial fetching must not overwrite a working layout or edit. Save captures the working snapshot; Load explicitly applies it. Restore Default Columns resets the **working column arrangement only**, preserving filters, sort and the saved snapshot until the user next saves. This supersedes the earlier proposed reset-persistence wording. A saved Profile filter that becomes inaccessible is an explicit unavailable state, never an implicit All Profiles load. Saves use optimistic revision checks; conflicts retain the working layout. Retired keys are dropped and new keys appended deterministically on load.
+
+The isolated candidate and exact proposed normal-local activation gate are in [ledger-view-normal-activation.md](../planning/ledger-view-normal-activation.md). Normal API/storage activation and owner acceptance remain separate.
 
 ## CP-117 V2 Sportsbook precedence and approved Lab amendments — 2026-11-19
 

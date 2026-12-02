@@ -124,6 +124,23 @@ test("saved view: stale browser Save retains working order", async ({ browser })
   await context.close();
 });
 
+test("saved view: revoked combined Profile is disclosed and never applied on Load", async ({ page }) => {
+  await openSession(page);
+  await page.goto("/tracker/accounts");
+  const search = page.locator('[data-pd-id="combined.accounts.search"] input');
+  await search.fill("saved selection");
+  await page.getByRole("button", { name: "Save View", exact: true }).click();
+  await expect(page.getByText("View saved", { exact: true })).toBeVisible();
+  await search.fill("working selection");
+  await page.route("**/fund-manager/ledger-views/accounts*", async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), unavailable_profile_filter: true } });
+  });
+  await page.getByRole("button", { name: "Load Saved View" }).click();
+  await expect(page.getByText(/saved Profile filter is no longer available/i)).toBeVisible();
+  await expect(search).toHaveValue("working selection");
+});
+
 test("saved view: saved filters and visibility survive a new session; Restore only changes columns", async ({ browser }) => {
   const firstContext = await browser.newContext();
   const first = await firstContext.newPage();
