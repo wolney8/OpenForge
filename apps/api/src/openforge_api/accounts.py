@@ -619,7 +619,7 @@ def update_profile_account(
     profile_id: str,
     account_id: str,
     payload: AccountWritePayload,
-    request: Request = None,
+    request: Request,
 ) -> AccountResponse:
     try:
         resolved = resolve_catalogue_fields(payload)
@@ -630,7 +630,7 @@ def update_profile_account(
                 resolved.pop(field, None)
         if payload.expected_updated_at is not None:
             resolved["_expected_updated_at"] = payload.expected_updated_at
-        session = getattr(request.state, "auth_session", None) if request is not None else None
+        session = getattr(request.state, "auth_session", None)
         if session is not None:
             resolved["_audit_actor"] = session.email
         updated = update_account(profile_id, account_id, resolved)

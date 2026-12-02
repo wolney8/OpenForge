@@ -11440,6 +11440,20 @@ def count_account_audit_rows(profile_id: str, account_id: str) -> int:
     return int(row["count"])
 
 
+def sort_account_audit_rows(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Order raw Account audit rows by instant, then stable audit identity."""
+    def audit_order(entry: dict[str, Any]) -> tuple[datetime, str]:
+        try:
+            instant = datetime.fromisoformat(str(entry["changed_at"]))
+            if instant.tzinfo is None:
+                instant = instant.replace(tzinfo=UTC)
+            return instant.astimezone(UTC), str(entry["audit_id"])
+        except (TypeError, ValueError):
+            return datetime.min.replace(tzinfo=UTC), str(entry["audit_id"])
+
+    return sorted(entries, key=audit_order, reverse=True)
+
+
 def list_account_audit_entries(
     profile_id: str,
     account_id: str,
@@ -11469,17 +11483,7 @@ def list_account_audit_entries(
             }
         )
     # Historical rows use second precision while native edits use microseconds.
-    # Lexical ordering puts a same-second ".123Z" before "Z"; compare instants.
-    def audit_order(entry: dict[str, Any]) -> tuple[datetime, str]:
-        try:
-            instant = datetime.fromisoformat(entry["changed_at"])
-            if instant.tzinfo is None:
-                instant = instant.replace(tzinfo=UTC)
-            return instant.astimezone(UTC), entry["audit_id"]
-        except (TypeError, ValueError):
-            return datetime.min.replace(tzinfo=UTC), entry["audit_id"]
-
-    return sorted(entries, key=audit_order, reverse=True)
+    return sort_account_audit_rows(entries)
 
 
 def upsert_profile_exchange_commission(
