@@ -405,9 +405,9 @@ html[data-ux-shell="v2"] .account-v2-workbench .account-editor-section-anchor { 
 html[data-ux-shell="v2"] .account-v2-workbench [data-pd-id="accounts.editor.summary"] { min-width: 0; }
 html[data-ux-shell="v2"] .account-v2-workbench .account-context-money { display:grid;justify-items:end;gap:5px;min-width:0 }
 html[data-ux-shell="v2"] .account-v2-workbench .account-context-money-value { cursor:cell;white-space:nowrap }
-html[data-ux-shell="v2"] .account-v2-workbench .account-context-money-edit { min-height:36px;padding:5px 10px }
+html[data-ux-shell="v2"] .account-v2-workbench .account-context-money-edit { min-height:44px;padding:7px 10px }
 html[data-ux-shell="v2"] .account-v2-workbench .account-context-money-actions { display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px }
-html[data-ux-shell="v2"] .account-v2-workbench .account-context-money-actions .button-link { min-height:40px;padding:7px 10px }
+html[data-ux-shell="v2"] .account-v2-workbench .account-context-money-actions button { min-height:44px;padding:7px 10px }
 html[data-ux-shell="v2"] .account-v2-workbench .account-context-money-unsaved { color:var(--warning);font-weight:700 }
 html[data-ux-shell="v2"] .account-v2-workbench .account-context-money .financial-text-input { max-width:100% }
 html[data-ux-shell="v2"] .account-v2-workbench [data-pd-id="accounts.editor.footer"] .workflow-editor-footer-primary {

@@ -248,6 +248,118 @@ test("Account context money editing stays on every stage and field Escape restor
   }
 });
 
+test("unapplied Account amounts join guarded exit and whole-draft Revert", async ({ page }) => {
+  await page.goto(`/profiles/${profile}/tracker/accounts?record=ACC-BOOK-A`);
+  const editor = page.locator('[data-pd-id="accounts.editor.workbench-surface"]');
+  const current = editor.locator('[data-pd-id="accounts.editor.context.current_balance"]');
+  const pending = editor.locator('[data-pd-id="accounts.editor.context.pending_withdrawal_amount"]');
+  await current.getByRole("button", { name: "Edit Current balance" }).click();
+  await editor.locator('[data-pd-id="accounts.editor.footer"]').getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(editor).toHaveCount(0); // Opening an unchanged field is not dirty.
+
+  await page.goto(`/profiles/${profile}/tracker/accounts?record=ACC-BOOK-A`);
+  const workbench = page.locator('[data-pd-id="accounts.editor.workbench-surface"]');
+  const currentAgain = workbench.locator('[data-pd-id="accounts.editor.context.current_balance"]');
+  const pendingAgain = workbench.locator('[data-pd-id="accounts.editor.context.pending_withdrawal_amount"]');
+  await currentAgain.getByRole("button", { name: "Edit Current balance" }).click();
+  await currentAgain.locator("input").fill("61.75");
+  await workbench.locator('[data-pd-id="accounts.editor.footer"]').getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Discard changes?" })).toBeVisible();
+  await page.getByRole("dialog", { name: "Discard changes?" }).getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(currentAgain.locator("input")).toHaveValue("61.75");
+  await workbench.locator('[data-pd-id="accounts.editor.stage.history"]').click();
+  const note = workbench.locator('[data-pd-id="accounts.editor.panel.history"] textarea').last();
+  await note.fill("Retain this synthetic note");
+  await pendingAgain.getByRole("button", { name: "Edit Pending withdrawal" }).click();
+  await pendingAgain.locator("input").fill("4.25");
+  await workbench.locator('[data-pd-id="accounts.editor.footer"]').getByRole("button", { name: "Cancel", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Discard changes?" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(currentAgain.locator("input")).toHaveValue("61.75");
+  await expect(pendingAgain.locator("input")).toHaveValue("4.25");
+  await expect(note).toHaveValue("Retain this synthetic note");
+  await currentAgain.locator("input").fill("1.234");
+  await currentAgain.locator("input").press("Enter");
+  await expect(currentAgain.getByRole("alert")).toBeVisible();
+  await workbench.locator('[data-pd-id="accounts.editor.footer"]').getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("dialog", { name: "Discard changes?" }).getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(currentAgain.locator("input")).toHaveValue("1.234");
+  await expect(currentAgain.getByRole("alert")).toBeVisible();
+  await workbench.locator('[data-pd-id="accounts.editor.footer"] summary').click();
+  await workbench.getByRole("button", { name: "Revert draft" }).click();
+  await expect(currentAgain.locator("input")).toHaveCount(0);
+  await expect(pendingAgain.locator("input")).toHaveCount(0);
+  await expect(note).not.toHaveValue("Retain this synthetic note");
+  await workbench.locator('[data-pd-id="accounts.editor.footer"]').getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(workbench).toHaveCount(0);
+
+  await page.goto(`/profiles/${profile}/tracker/accounts?record=ACC-BOOK-A`);
+  const finalEditor = page.locator('[data-pd-id="accounts.editor.workbench-surface"]');
+  const finalCurrent = finalEditor.locator('[data-pd-id="accounts.editor.context.current_balance"]');
+  await finalCurrent.getByRole("button", { name: "Edit Current balance" }).click();
+  await finalCurrent.locator("input").fill("70.00");
+  await page.getByRole("link", { name: "Reports" }).first().click();
+  await expect(page.getByRole("dialog", { name: "Discard changes?" })).toBeVisible();
+  await page.getByRole("dialog", { name: "Discard changes?" }).getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(finalCurrent.locator("input")).toHaveValue("70.00");
+  await finalEditor.locator('[data-pd-id="accounts.editor.footer"]').getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("dialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes" }).click();
+  await expect(finalEditor).toHaveCount(0);
+});
+
+test("Account inline actions keep Escape local and use flat shared controls", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/profiles/${profile}/tracker/accounts?record=ACC-BOOK-A`);
+  const editor = page.locator('[data-pd-id="accounts.editor.workbench-surface"]');
+  await editor.locator('[data-pd-id="accounts.editor.stage.history"]').click();
+  const note = editor.locator('[data-pd-id="accounts.editor.panel.history"] textarea').last();
+  await note.fill("Retain another synthetic note");
+  for (const [field, label, action] of [
+    ["current_balance", "Current balance", "Apply Current balance"],
+    ["pending_withdrawal_amount", "Pending withdrawal", "Cancel edit"],
+  ] as const) {
+    const context = editor.locator(`[data-pd-id="accounts.editor.context.${field}"]`);
+    const edit = context.getByRole("button", { name: `Edit ${label}` });
+    const geometry = await edit.evaluate(element => { const style = getComputedStyle(element); return { radius: style.borderRadius, height: element.getBoundingClientRect().height }; });
+    expect(geometry.radius).toBe("10px");
+    expect(geometry.height).toBeGreaterThanOrEqual(40);
+    await edit.hover();
+    expect(await edit.evaluate(element => getComputedStyle(element).transform)).toBe("none");
+    await edit.click();
+    await context.locator("input").fill("8.25");
+    const actionButton = context.getByRole("button", { name: action });
+    expect(await actionButton.evaluate(element => getComputedStyle(element).borderRadius)).toBe("10px");
+    await actionButton.hover();
+    expect(await actionButton.evaluate(element => getComputedStyle(element).transform)).toBe("none");
+    await actionButton.focus();
+    await actionButton.press("Escape");
+    await expect(context.locator("input")).toHaveCount(0);
+    await expect(edit).toBeFocused();
+    const focused = await edit.evaluate(element => getComputedStyle(element).outlineStyle);
+    expect(focused).toBe("solid");
+    await expect(editor.locator('[data-pd-id="accounts.editor.panel.history"]')).toBeVisible();
+    await expect(note).toHaveValue("Retain another synthetic note");
+  }
+  const evidence = "data/private/evidence/cp117-account-aside-followup";
+  await mkdir(evidence, { recursive: true });
+  await editor.getByRole("button", { name: "Edit Current balance" }).click();
+  await page.screenshot({ path: join(evidence, "account-aside-actions-1440.png"), fullPage: true });
+  await editor.locator('[data-pd-id="accounts.editor.context.current_balance"] input').press("Escape");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileEdit = editor.getByRole("button", { name: "Edit Current balance" });
+  const mobile = await mobileEdit.evaluate(element => { const style = getComputedStyle(element); const r = element.getBoundingClientRect(); return { radius: style.borderRadius, height: r.height, left: r.left, right: r.right }; });
+  expect(mobile.radius).toBe("10px");
+  expect(mobile.height).toBeGreaterThanOrEqual(40);
+  expect(mobile.left).toBeGreaterThanOrEqual(0);
+  expect(mobile.right).toBeLessThanOrEqual(391);
+  await mobileEdit.click();
+  const mobileActions = await editor.locator('[data-pd-id="accounts.editor.context.current_balance"] .account-context-money-actions button').evaluateAll(elements => elements.map(element => { const style = getComputedStyle(element); const r = element.getBoundingClientRect(); return { radius: style.borderRadius, height: r.height, left: r.left, right: r.right }; }));
+  expect(mobileActions).toHaveLength(2);
+  expect(mobileActions.every(action => action.radius === "10px" && action.height >= 40 && action.left >= 0 && action.right <= 391)).toBe(true);
+  await page.screenshot({ path: join(evidence, "account-aside-actions-390.png"), fullPage: true });
+});
+
 test("all owned and combined ledgers paint each direct record cell on hover and selection", async ({ page }) => {
   test.setTimeout(150_000);
   await page.setViewportSize({ width: 1440, height: 900 });

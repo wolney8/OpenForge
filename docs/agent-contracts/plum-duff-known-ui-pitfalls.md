@@ -1,5 +1,9 @@
 # Plum Duff Known UI Pitfalls
 
+## Account aside drafts and mixed-precision audit — 2026-12-02 / #118 and #106
+
+A compact aside editor may hold text before Apply. Register changed local text with the owning Workbench dirty guard, reset both inline editors on Revert, and let input and action-button Escape cancel only the active field. Merely opening an editor is not dirty. Use the accepted flat secondary button class; bare `button-link` adds a pill radius and hover lift. Account audit readers must share parsed-instant ordering because lexically `10:00:00Z` sorts ahead of the newer `10:00:00.123456Z`. Regression: `cp117-fix683-685.spec.ts` and `test_account_capability_history.py`.
+
 ## Connected Lab headers and V2 Workbench scroll — 2026-12-01 / #118
 
 A shared financial header may still serve connected Lab workbenches that own a close control and dirty-exit guard. Native V2 page-flow context needs its own adapter; replacing the shared Lab header silently removes its heading and close action. An Account aside should inherit the canonical Sportsbook summary sticky top and responsive breakpoint, including the 700–850px interval; local offsets and earlier static breakpoints create scrolled-stage drift. Scope V2-only hidden Overview anchors to V2 so the flag-OFF Account form retains its real scroll target. Regressions: `cp117-fix683-685.spec.ts` and `cp117-six-ledger.spec.ts`.

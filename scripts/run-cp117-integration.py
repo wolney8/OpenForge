@@ -179,6 +179,7 @@ def seed_and_issue_session(env: dict[str, str]) -> str:
     install_isolated_schema()
     from openforge_api.accounts import AccountWritePayload, update_profile_account
     from openforge_api.db import get_account
+    from starlette.requests import Request
 
     account = get_account("profile-demo-001", "ACC-BOOK-A")
     assert account is not None
@@ -197,6 +198,7 @@ def seed_and_issue_session(env: dict[str, str]) -> str:
             access_channels=["Online"],
             notes=account.notes,
         ),
+        Request({"type": "http"}),
     )
     for index in (1, 2):
         create_sportsbook_bet(

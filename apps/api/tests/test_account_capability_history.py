@@ -64,6 +64,41 @@ def _entry(revision, **changes):
     }
 
 
+def test_account_history_endpoints_order_mixed_precision_instants(tmp_path):
+    configure_temp_database(tmp_path)
+    client = authenticated_client()
+    profile_id, account_id = _profile(client, "CAP-AUDIT-ORDER")
+    with connect() as connection:
+        apply_to_connection(connection)
+        for audit_id, changed_at in (
+            ("audit-old-second", "2026-12-02T10:00:00Z"),
+            ("audit-new-fraction-a", "2026-12-02T10:00:00.123456Z"),
+            ("audit-new-fraction-b", "2026-12-02T10:00:00.123456Z"),
+        ):
+            connection.execute(
+                "INSERT INTO account_audit "
+                "(audit_id,account_id,profile_id,action,changed_at,payload_json) "
+                "VALUES (?,?,?,?,?,?)",
+                (audit_id, account_id, profile_id, "updated", changed_at, "{}"),
+            )
+    expected = ["audit-new-fraction-b", "audit-new-fraction-a", "audit-old-second"]
+    base = f"/profiles/{profile_id}/accounts/{account_id}"
+    account = client.get(base + "/history")
+    capability = client.get(base + "/capability-history")
+    assert account.status_code == 200, account.text
+    assert capability.status_code == 200, capability.text
+    account_rows = [row for row in account.json() if row["audit_id"] in expected]
+    capability_rows = [
+        row for row in capability.json()["account_audit"] if row["audit_id"] in expected
+    ]
+    assert [row["audit_id"] for row in account_rows] == expected
+    assert [row["audit_id"] for row in capability_rows] == expected
+    assert [row["changed_at"] for row in capability_rows] == [
+        "2026-12-02T10:00:00.123456Z", "2026-12-02T10:00:00.123456Z",
+        "2026-12-02T10:00:00Z",
+    ]
+
+
 def test_disposable_migration_backup_and_transactional_recovery(tmp_path, monkeypatch):
     import openforge_api.account_capability_migration as migration
 

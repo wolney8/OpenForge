@@ -2,6 +2,14 @@
 
 Complete this for every feature, bug fix, component, fixture-backed UI, route or page change.
 
+## 2 December Account aside source-review follow-up — #118/#106
+
+- [x] Reopened ACCOUNT-BALANCE-HISTORY-001a/b and 683.WB9 while preserving completed footer, row and atomic money-write evidence. Reproduced pill/hover styling and mixed-precision endpoint ordering; root mypy identified the Request typing defect.
+- [x] Reused the Account Workbench dirty guard, Revert and discard dialog, shared flat Lab secondary action, and existing read-only Account audit readers. No Account schema, calculation, permission or write command changed.
+- [x] Synthetic browser exercised unapplied-only exit, Keep editing, validation retention, Revert of two open editors, confirmed Discard, field-local Escape from input/Apply/Cancel edit, parent draft retention and desktop/mobile computed control geometry and focus. The affected V2 run passed 7/7 and flag-OFF passed 10/10; private captures were inspected.
+- [x] Endpoint regression checked old whole-second versus newer fractional-second audit entries and stable equal-instant tie-break in both history responses. Affected API and exact normal-patch rehearsal passed 50/50; web units 764/764, web typecheck/build and changed-source lint passed. API mypy now has only two unchanged baseline errors, down from three.
+- [ ] Owner Design/Interaction Acceptance and manual spoken screen-reader verification remain separate; no owner financial records or browser sessions were used.
+
 ## 2 December Account context amounts, audit and row/Workbench parity — #118/#106/#86
 
 - [x] Registered 683.WB8/WB9, ACCOUNT-BALANCE-HISTORY-001a/b and 684.ROW2 before editing; reproduced footer misalignment, missing aside controls, unpainted Actions and absent money-change payload in disposable fixtures.

@@ -1,5 +1,9 @@
 # Plum Duff UI Change Register
 
+## 2 December 10:20 source-review follow-up — Account aside lifecycle and audit readers (#118, #106)
+
+The delivered 683.WB8 footer, 684.ROW2 full-row paint and atomic Account money-write evidence remain preserved. Reopened only ACCOUNT-BALANCE-HISTORY-001a for changed-but-unapplied inline draft guard/reset and nested Escape, ACCOUNT-BALANCE-HISTORY-001b for mixed-precision ordering across both history readers and strict Request injection, and 683.WB9 for the three new aside actions' flat shared styling. **Scoped implementation COMPLETE; owner acceptance outstanding.** Before repair, the browser found the 999px pill radius and the source-level dirty/reset/Escape gap; the API endpoint test returned the old whole-second audit first, and API mypy reported the nonoptional Request/None error. After repair, the Account aside registers changed local text with the native guard, Revert/confirmed Discard reset both editors, Keep editing retains text/error and Escape stays in the active field. The three aside controls reuse the flat Lab secondary action. Both history endpoints sort by parsed UTC instant and audit ID for equal instants; raw timestamps and payloads remain intact. The synthetic 7/7 affected V2 run and 10/10 flag-OFF run passed, as did 50/50 affected API tests in the feature and exact normal-API patch rehearsal. Web units 764/764, web typecheck/build and changed-source lint passed. Root API mypy improved from three errors to two unchanged errors in Account capability chronology and task annotations; these baseline typing errors remain open. The broad portable export/restore fixture failures remain separately documented. Private desktop/mobile captures were inspected and not committed.
+
 ## 2 December owner correction — Account money editing and full row paint (#118, #106, #86)
 
 | ID | Area and requested outcome | Signed-off equivalent | Status |

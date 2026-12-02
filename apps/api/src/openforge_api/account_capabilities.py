@@ -13,7 +13,12 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from openforge_api.auth import require_request_session
-from openforge_api.db import connect, connect_read_only, postgres_runtime_enabled
+from openforge_api.db import (
+    connect,
+    connect_read_only,
+    postgres_runtime_enabled,
+    sort_account_audit_rows,
+)
 
 router = APIRouter(
     prefix="/profiles/{profile_id}/accounts/{account_id}/capability-history", tags=["accounts"]
@@ -250,14 +255,14 @@ def read_capability_history(profile_id: str, account_id: str, request: Request) 
         with connect_read_only() as connection:
             _account(connection, profile_id, account_id)
             rows = _rows(connection, profile_id, account_id)
-            audit = [
+            audit = sort_account_audit_rows([
                 dict(r)
                 for r in connection.execute(
                     "SELECT audit_id,action,changed_at,payload_json FROM account_audit "
-                    "WHERE profile_id=? AND account_id=? ORDER BY changed_at DESC",
+                    "WHERE profile_id=? AND account_id=?",
                     (profile_id, account_id),
                 ).fetchall()
-            ]
+            ])
     except HTTPException:
         raise
     except Exception as error:
