@@ -110,6 +110,42 @@ test("saved view: stale browser Save retains working order", async ({ browser })
   await context.close();
 });
 
+test("saved view: saved filters and visibility survive a new session; Restore only changes columns", async ({ browser }) => {
+  const firstContext = await browser.newContext();
+  const first = await firstContext.newPage();
+  await openSession(first);
+  await first.goto("/tracker/accounts");
+  const search = first.locator('[data-pd-id="combined.accounts.search"] input');
+  await search.fill("Bookmaker A");
+  await first.locator('[data-pd-id="combined.accounts.columns"]').click();
+  await first.getByLabel("Account ID", { exact: true }).uncheck();
+  await first.locator('[data-pd-id="combined.accounts.columns"]').click();
+  const grid = first.locator("table.data-table").first();
+  await expect(grid.locator("thead th").filter({ hasText: "Account ID" })).toHaveCount(0);
+  await first.getByRole("button", { name: "Save View", exact: true }).click();
+  await expect(first.getByText("View saved", { exact: true })).toBeVisible();
+  const stored = await (await first.request.get("/api/fund-manager/ledger-views/accounts")).json();
+  expect(stored.snapshot.search).toBe("Bookmaker A");
+  expect(stored.snapshot.columns.hidden).toContain("account_id");
+  await first.getByRole("button", { name: "Restore Default Columns" }).click();
+  await expect(search).toHaveValue("Bookmaker A");
+  await expect(grid.locator("thead th").filter({ hasText: "Account ID" })).toHaveCount(1);
+  await first.getByRole("button", { name: "Load Saved View" }).click();
+  await expect(grid.locator("thead th").filter({ hasText: "Account ID" })).toHaveCount(0);
+  await firstContext.close();
+
+  const secondContext = await browser.newContext();
+  const second = await secondContext.newPage();
+  await openSession(second);
+  await second.goto("/tracker/accounts");
+  const secondGrid = second.locator("table.data-table").first();
+  await expect(secondGrid.locator("thead th").filter({ hasText: "Account ID" })).toHaveCount(1);
+  await second.getByRole("button", { name: "Load Saved View" }).click();
+  await expect(second.locator('[data-pd-id="combined.accounts.search"] input')).toHaveValue("Bookmaker A");
+  await expect(secondGrid.locator("thead th").filter({ hasText: "Account ID" })).toHaveCount(0);
+  await secondContext.close();
+});
+
 for (const [width, theme] of [[2048, "dark"], [1440, "light"], [390, "dark"]] as const) {
   test(`saved view: responsive column controls ${width}px ${theme}`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 900 });
