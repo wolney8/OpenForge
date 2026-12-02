@@ -94,6 +94,10 @@ if settings.task_annotations_isolated_enabled or settings.task_annotations_norma
     from openforge_api.task_annotations import router as task_annotations_router
 
     app.include_router(task_annotations_router)
+if settings.ledger_views_isolated_enabled or settings.ledger_views_normal_enabled:
+    from openforge_api.ledger_views import router as ledger_views_router
+
+    app.include_router(ledger_views_router)
 app.include_router(oddsmatcher_router)
 app.include_router(oddsmatcher_global_router)
 app.include_router(free_bets_router)
