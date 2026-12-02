@@ -40,10 +40,12 @@ for (const module of modules) for (const scope of ["owned", "combined"] as const
     await page.getByRole("button", { name: "Restore Default Columns" }).click();
     await expect(headers.nth(initialOffset)).toContainText(first);
     await page.getByRole("button", { name: "Load Saved View" }).click();
+    await expect(page.getByText("Saved view loaded", { exact: true })).toBeVisible({ timeout: 15000 });
     await expect(headers.nth(initialOffset + 1)).toContainText(first);
     await page.reload();
     await expect(page.getByRole("button", { name: "Load Saved View" })).toBeEnabled();
     await page.getByRole("button", { name: "Load Saved View" }).click();
+    await expect(page.getByText("Saved view loaded", { exact: true })).toBeVisible({ timeout: 15000 });
     await expect(grid.locator("thead th").nth(initialOffset + 1)).toContainText(first);
     await expect(grid.locator("thead th").last()).toContainText("Actions");
     if (scope === "combined") await expect(grid.locator("thead th").first()).toContainText("Profile");

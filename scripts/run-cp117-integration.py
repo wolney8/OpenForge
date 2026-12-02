@@ -143,6 +143,7 @@ def seed_and_issue_session(env: dict[str, str]) -> str:
         create_sportsbook_bet,
     )
     from openforge_api.each_way_extra_places import EachWayExtraPlacePayload
+    from openforge_api.fund_manager_lookup_values import seed_default_authorities
     from openforge_api.runtime_safety import validate_runtime_contract
 
     from apps.api.tests.synthetic_setup import (
@@ -159,6 +160,9 @@ def seed_and_issue_session(env: dict[str, str]) -> str:
         )
     seed_committed_test_database()
     seed_synthetic_betting_context()
+    # Several mounted editors request authority lists concurrently. Seed the
+    # disposable catalogue once before serving to avoid duplicate first-read inserts.
+    seed_default_authorities()
     for profile_id in ("profile-demo-001", "profile-demo-002"):
         create_profile_quick_action(
             profile_id,
