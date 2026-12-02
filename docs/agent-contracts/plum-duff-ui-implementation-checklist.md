@@ -2,6 +2,14 @@
 
 Complete this for every feature, bug fix, component, fixture-backed UI, route or page change.
 
+## 2 December Account Workbench foreground and date controls — #118/#106
+
+- [x] Reproduced the positive amount's ledger-green input colour and Sign-up date's two-column/stacked-control collision in an isolated authenticated browser before repair.
+- [x] Scoped the Account Workbench amount foreground to `--text`, kept signed ledger readouts, and reused `FinancialValue`'s inherited tone for the aside display. Preserved unavailable, validation, focus and native draft behaviour.
+- [x] Corrected the shared Material date control against the generic Lab fieldset label rule. Date-only occupies one column; date/time remains two columns on desktop and stacks on mobile. Glyph/input geometry and native picker colour scheme were checked in light and dark.
+- [x] Inspected 2048px dark, 1440px light and 390px dark captures, and scanned currency/percentage adornments, icon actions and native selects across six Workbench Add surfaces. Focused V2 6/6, final date-control 1/1 and web units 764/764 passed. The final-source flag-OFF run passed 9/10: its fixture-specific Profile-directory table check failed intermittently, while all affected rollback cases and a preceding 10/10 run passed. Both results remain in the change register.
+- [ ] Owner whole-editor acceptance and manual spoken screen-reader verification remain separate.
+
 ## 2 December owner-approved Account amount-only inline editing — #118/#106
 
 - [x] Reused the native Account draft, money parser, Workbench guard and footer Save for Current balance and Pending withdrawal; removed visible Edit/Apply/Cancel rows.

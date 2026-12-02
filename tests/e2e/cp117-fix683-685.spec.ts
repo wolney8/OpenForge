@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import type { Locator } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -35,6 +36,133 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("pd-required-storage-notice", "acknowledged"));
   await page.goto(process.env.OPENFORGE_CP117_AUTH_URL ?? "http://127.0.0.1:9127/");
   await page.request.put("/api/fund-manager/preferences/selected-range", { data: { selected_range_preset: "All Dates", selected_range_custom_start: null, selected_range_custom_end: null } });
+});
+
+test("Account Workbench money uses theme foreground while ledger values keep their sign", async ({ page }) => {
+  test.setTimeout(90_000);
+  for (const [width, theme] of [[1440, "light"], [2048, "dark"], [390, "dark"]] as const) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+    await page.addInitScript(value => localStorage.setItem("openforge-theme", value), theme);
+    await page.goto(`/profiles/${profile}/tracker/accounts?record=ACC-BOOK-A`);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    const editor = page.locator('[data-pd-id="accounts.editor.workbench-surface"]');
+    await expect(editor).toBeVisible();
+    const themeText = await editor.evaluate(element => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--text)";
+      element.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    });
+    for (const [field, label] of [["current_balance", "Current balance"], ["pending_withdrawal_amount", "Pending withdrawal"]] as const) {
+      const context = editor.locator(`[data-pd-id="accounts.editor.context.${field}"]`);
+      for (const amount of ["10", "-10", "0"]) {
+        await context.getByRole("button", { name: `Edit ${label}` }).dblclick();
+        const input = context.getByRole("textbox", { name: label });
+        await input.fill(amount);
+        expect(await input.evaluate(element => getComputedStyle(element).color), `${theme} ${field} input ${amount}`).toBe(themeText);
+        await input.press("Enter");
+        const displayed = context.locator(".financial-value");
+        expect(await displayed.evaluate(element => getComputedStyle(element).color), `${theme} ${field} display ${amount}`).toBe(themeText);
+      }
+    }
+    await editor.locator('[data-pd-id="accounts.editor.stage.balances"]').click();
+    for (const id of ["accounts.editor.current-balance", "accounts.editor.pending-withdrawal"]) {
+      const input = editor.locator(`input[data-pd-id="${id}"]`);
+      expect(await input.evaluate(element => getComputedStyle(element).color), `${theme} ${id} stage`).toBe(themeText);
+    }
+    const evidence = "data/private/evidence/cp117-account-workbench-presentation";
+    await mkdir(evidence, { recursive: true });
+    await page.screenshot({ path: join(evidence, `balances-${width}-${theme}.png`), fullPage: true });
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/profiles/${profile}/tracker/accounts`);
+  const ledgerValue = page.locator('[data-pd-id="accounts.table-scroll"] .financial-value-positive').first();
+  await expect(ledgerValue).toBeVisible();
+  const ledgerColours = await ledgerValue.evaluate(element => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--text)";
+    element.append(probe);
+    const result = { amount: getComputedStyle(element).color, theme: getComputedStyle(probe).color };
+    probe.remove();
+    return result;
+  });
+  expect(ledgerColours.amount).not.toBe(ledgerColours.theme);
+});
+
+test("Account Workbench date controls keep glyph, input and picker on one line", async ({ page }) => {
+  test.setTimeout(90_000);
+  for (const [width, theme] of [[1440, "light"], [2048, "dark"], [390, "dark"]] as const) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+    await page.addInitScript(value => localStorage.setItem("openforge-theme", value), theme);
+    await page.goto(`/profiles/${profile}/tracker/accounts?record=ACC-BOOK-A`);
+    const editor = page.locator('[data-pd-id="accounts.editor.workbench-surface"]');
+    await editor.locator('[data-pd-id="accounts.editor.stage.balances"]').click();
+    const signUp = editor.locator('[data-pd-id="accounts.editor.sign-up-date"]');
+    expect(await signUp.locator('input[type="date"]').evaluate(element => getComputedStyle(element).colorScheme)).toBe(theme);
+    const columnCount = (value: string) => value.includes("minmax(") ? (value.match(/minmax\(/g) ?? []).length : value.trim().split(/\s+/).length;
+    const columns = await signUp.evaluate(element => getComputedStyle(element).gridTemplateColumns);
+    expect(columnCount(columns), `${width}px date-only columns: ${columns}`).toBe(1);
+    const alignment = async (control: Locator) => control.evaluate(element => {
+      const icon = element.querySelector(".material-symbols-outlined")!.getBoundingClientRect();
+      const input = element.querySelector("input")!.getBoundingClientRect();
+      const control = element.getBoundingClientRect();
+      return { display: getComputedStyle(element).display, iconX: icon.x, iconRight: icon.right, inputX: input.x, iconCentre: icon.y + icon.height / 2, inputCentre: input.y + input.height / 2, controlCentre: control.y + control.height / 2 };
+    });
+    let metrics = await alignment(signUp.locator(".material-date-time-control").first());
+    expect(metrics.display).toBe("flex");
+    expect(metrics.iconRight).toBeLessThan(metrics.inputX);
+    expect(Math.abs(metrics.iconCentre - metrics.controlCentre)).toBeLessThanOrEqual(2);
+    expect(Math.abs(metrics.inputCentre - metrics.controlCentre)).toBeLessThanOrEqual(2);
+    await signUp.locator('input[type="date"]').fill("2026-12-02");
+    expect(await signUp.locator('input[type="date"]').inputValue()).toBe("2026-12-02");
+    metrics = await alignment(signUp.locator(".material-date-time-control").first());
+    expect(metrics.iconRight).toBeLessThan(metrics.inputX);
+    await editor.locator('[data-pd-id="accounts.editor.stage.access"]').click();
+    const checked = editor.locator('[data-pd-id="accounts.editor.access-observed-at"]');
+    expect(columnCount(await checked.evaluate(element => getComputedStyle(element).gridTemplateColumns))).toBe(width === 390 ? 1 : 2);
+    for (const control of await checked.locator(".material-date-time-control").all()) {
+      metrics = await alignment(control);
+      expect(metrics.display).toBe("flex");
+      expect(metrics.iconRight).toBeLessThan(metrics.inputX);
+    }
+    const evidence = "data/private/evidence/cp117-account-workbench-presentation";
+    await mkdir(evidence, { recursive: true });
+    await page.screenshot({ path: join(evidence, `access-${width}-${theme}.png`), fullPage: true });
+  }
+});
+
+test("six Workbenches keep shared adornments and icon actions centred", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const [module] of ledgers) {
+    await page.goto(`/profiles/${profile}/tracker/${module}`);
+    await page.locator(`[data-pd-id="${addActions[module]}"]`).click();
+    const editor = page.locator(`[data-pd-id="${editors[module]}"]`);
+    await expect(editor).toBeVisible();
+    const metrics = await editor.evaluate(element => {
+      const selectors = ".adorned-text-input, .material-date-time-control, .icon-text-action";
+      return Array.from(element.querySelectorAll<HTMLElement>(selectors)).flatMap(control => {
+        const bounds = control.getBoundingClientRect();
+        if (!bounds.width || !bounds.height) return [];
+        const adornment = control.querySelector<HTMLElement>(".financial-text-input-prefix, .percentage-text-input-suffix, .material-symbols-outlined");
+        if (!adornment) return [];
+        const glyph = adornment.getBoundingClientRect();
+        return [{ kind: control.className, offset: Math.abs((bounds.top + bounds.height / 2) - (glyph.top + glyph.height / 2)), glyphLeft: glyph.left, controlLeft: bounds.left, glyphRight: glyph.right, controlRight: bounds.right }];
+      });
+    });
+    for (const metric of metrics) {
+      expect(metric.offset, `${module} ${metric.kind} vertical adornment`).toBeLessThanOrEqual(7);
+      expect(metric.glyphLeft, `${module} ${metric.kind} left containment`).toBeGreaterThanOrEqual(metric.controlLeft - 1);
+      expect(metric.glyphRight, `${module} ${metric.kind} right containment`).toBeLessThanOrEqual(metric.controlRight + 1);
+    }
+    const selects = editor.locator(".field-control select:visible");
+    for (const select of await selects.all()) {
+      const rect = await select.boundingBox();
+      if (rect) expect(rect.height, `${module} native select affordance`).toBeGreaterThanOrEqual(40);
+    }
+  }
 });
 
 test("Account footer controls, aside edits and Actions row paint follow the shared Workbench", async ({ page }) => {

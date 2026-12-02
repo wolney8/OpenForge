@@ -407,6 +407,8 @@ html[data-ux-shell="v2"] .account-v2-workbench .account-context-money { display:
 html[data-ux-shell="v2"] .account-v2-workbench .account-context-money-value { appearance:none;display:inline-flex;align-items:center;justify-content:flex-end;min-height:44px;max-width:100%;padding:0;border:0;border-radius:0;background:transparent;color:inherit;font:inherit;text-align:right;white-space:nowrap;cursor:cell;touch-action:manipulation }
 html[data-ux-shell="v2"] .account-v2-workbench .account-context-money-value:hover { background:transparent;box-shadow:none;transform:none }
 html[data-ux-shell="v2"] .account-v2-workbench .account-context-money .financial-text-input { max-width:100% }
+/* Account Workbench amounts are form values, not signed ledger readouts. */
+html[data-ux-shell="v2"] .account-v2-workbench .financial-text-input input { color:var(--text) }
 html[data-ux-shell="v2"] .account-v2-workbench [data-pd-id="accounts.editor.footer"] .workflow-editor-footer-primary {
   display: flex;
   justify-content: flex-end;

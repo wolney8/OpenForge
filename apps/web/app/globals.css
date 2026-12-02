@@ -8292,10 +8292,6 @@ html[data-theme="dark"] .table-chip-strategy-multilay-underlay {
   color: var(--on-surface);
 }
 
-.material-date-field {
-  grid-template-columns: minmax(0, 1fr);
-}
-
 .profile-future-settings-list {
   display: grid;
   gap: 0;
@@ -14549,6 +14545,27 @@ html[data-theme="dark"] .extra-place-editor-modal .extra-place-outcome-row.extra
   border: 0;
 }
 
+.material-date-time-field.material-date-field {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* The shared date control must win over the Lab fieldset's generic label grid. */
+.material-date-time-field > label.material-date-time-control {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0;
+  font-weight: 400;
+}
+
+.material-date-time-field .material-date-time-control input {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
 .material-date-time-field legend {
   grid-column: 1 / -1;
   margin-bottom: 0.35rem;
@@ -14590,8 +14607,12 @@ html[data-theme="dark"] .extra-place-editor-modal .extra-place-outcome-row.extra
   outline: 0;
   background: transparent;
   color: var(--text);
-  color-scheme: light dark;
+  color-scheme: light;
   font: inherit;
+}
+
+html[data-theme="dark"] .material-date-time-control input {
+  color-scheme: dark;
 }
 
 @media (max-width: 720px) {
