@@ -4,10 +4,12 @@
 
 | Existing ID | Scope | Status |
 | --- | --- | --- |
-| PD-PR-117A-26 | Pointer and accessible keyboard/touch column ordering across six owned and six combined ledgers; preserve resize, visibility, required keys, Profile-leading combined and Actions-last. | IN PROGRESS — approved implementation; normal API activation held. |
-| PD-PR-115D-07 | One versioned saved snapshot per authenticated viewer, scope and ledger: order, widths, visibility, supported filters and sort; explicit Save/Load and working-only Restore Default Columns. | IN PROGRESS — approved candidate schema/API and isolated verification; normal migration is a later decision. |
+| PD-PR-117A-26 | Pointer and accessible keyboard/touch column ordering across six owned and six combined ledgers; preserve resize, visibility, required keys, Profile-leading combined and Actions-last. | COMPLETE as isolated candidate — twelve mounted Save/Load journeys and pointer drag passed; normal activation and owner acceptance remain open. |
+| PD-PR-115D-07 | One versioned saved snapshot per authenticated viewer, scope and ledger: order, widths, visibility, supported filters and sort; explicit Save/Load and working-only Restore Default Columns. | COMPLETE as isolated candidate — focused API and browser evidence below; normal migration/flag activation is a separate decision. |
 
 The owner accepted 683.WB10/WB11 and the other reviewed Account corrections. This batch does not reopen their presentation scope. Financial records, editor drafts, selection and warning state remain outside saved views.
+
+Candidate evidence on disposable data: exact four-file patch from normal API `f01e3836` has SHA-256 `61b0f8a5b4ff7671ce24ec9b7cd8bf3232f3dd4e8bacd1cdeb712a99636d9919`; `git apply --check` and 11/11 API tests passed on isolated rehearsal commit `db6be5c8`. A synthetic SQLite backup, additive migration, integrity/foreign-key checks and schema rollback passed without changing existing rows. Mounted V2 saved-view suite passed **21/21** after seeding the disposable authority catalogue before concurrent first reads. The prior unseeded run was **20/21**: its owned Sportsbook case received a transient 500 while `fund_manager_lookup_values` attempted duplicate first-read inserts; the runner fix removes that synthetic setup race, not an API financial change. Flag-OFF remained **9/10**: the pre-existing Profile directory check expects a `Captured` fixture row absent from this isolated dataset; the nine other rollback checks passed. Captures at 2048 dark, 1440 light and 390 dark were inspected privately. Normal API 8010 and owner storage were not changed. [Exact activation procedure](../planning/ledger-view-normal-activation.md).
 
 ## 2 December Account Workbench presentation corrections — #118/#106
 
