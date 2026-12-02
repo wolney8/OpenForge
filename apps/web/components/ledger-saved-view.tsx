@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { apiBaseUrl } from "@/lib/api";
+import { DesignLedgerToolbarAction } from "@/components/design-ledger-screen";
 import { ledgerColumnContracts, ledgerHideableColumns } from "@/lib/ledger-column-contracts";
 import type { CombinedLedgerModule } from "@/lib/profile-scope";
 
@@ -74,12 +75,12 @@ export function useLedgerSavedView(module: CombinedLedgerModule, profileId: stri
 
 export function LedgerSavedViewActions({ view, id }: { view: ReturnType<typeof useLedgerSavedView>; id: string }) {
   if (!ledgerSavedViewsEnabled) return null;
-  return <div className="ledger-saved-view-actions" data-pd-id={`${id}.saved-view`}>
-    <button className="button-link" disabled={view.busy || view.loading} onClick={() => void view.save()} type="button">Save View</button>
-    <button className="button-link" disabled={view.busy || view.loading || !view.hasSaved} onClick={view.load} type="button">Load Saved View</button>
-    {view.message && (view.message.includes("failed") || view.message.includes("unavailable") || view.message.includes("changed")) ? <button className="button-link" onClick={view.retry} type="button">Retry saved view read</button> : null}
-    {view.message ? <span aria-live="polite" role={view.message.includes("failed") || view.message.includes("unavailable") || view.message.includes("changed") ? "alert" : "status"}>{view.message}</span> : null}
-  </div>;
+  return <>
+    <DesignLedgerToolbarAction dataPdId={`${id}.save-view`} disabled={view.busy || view.loading} onClick={() => void view.save()}>Save View</DesignLedgerToolbarAction>
+    <DesignLedgerToolbarAction dataPdId={`${id}.load-view`} disabled={view.busy || view.loading || !view.hasSaved} onClick={view.load}>Load Saved View</DesignLedgerToolbarAction>
+    {view.message && (view.message.includes("failed") || view.message.includes("unavailable") || view.message.includes("changed")) ? <DesignLedgerToolbarAction dataPdId={`${id}.retry-view-read`} onClick={view.retry}>Retry saved view read</DesignLedgerToolbarAction> : null}
+    {view.message ? <span className="ledger-saved-view-status" aria-live="polite" role={view.message.includes("failed") || view.message.includes("unavailable") || view.message.includes("changed") ? "alert" : "status"}>{view.message}</span> : null}
+  </>;
 }
 
 export function LedgerColumnOrderControls({ module, order, onChange }: { module: CombinedLedgerModule; order: string[]; onChange: (order: string[]) => void }) {

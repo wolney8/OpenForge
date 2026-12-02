@@ -72,6 +72,12 @@ test("saved view: combined Accounts resize and preserve cell identity", async ({
 
 test("saved view: Extra Place reordered cells retain their field identity", async ({ page }) => {
   await openSession(page);
+  const created = await page.request.post("/api/profiles/profile-demo-001/each-way-extra-places", { data: {
+    runner: "Synthetic saved view runner", race: "Synthetic saved view race",
+    calculation_provenance: "imported_historical", imported_historical_pnl: "",
+    status: "Settled", result: "Pending",
+  } });
+  expect(created.status(), await created.text()).toBe(201);
   await page.goto("/profiles/profile-demo-001/tracker/each-way-extra-places");
   await page.locator('[data-pd-id="extra-place.toolbar.columns"]').click();
   await page.locator('[data-pd-id="each-way-extra-places.column-order"]').getByRole("button", { name: "Move Date / time right" }).click();

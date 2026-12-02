@@ -482,8 +482,7 @@ html[data-ux-shell="v2"] .guided-entry-banner::after { display: none; }
 .ledger-warning-unavailable{display:inline-flex;align-items:center;justify-content:center;min-width:28px;min-height:28px;border:1px solid var(--outline-strong);border-radius:7px;color:var(--muted);font-weight:700}
 
 /* Shared Lab column layout controls; confined to the existing ledger controls surface. */
-.ledger-saved-view-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.ledger-saved-view-actions > span { font-size: .82rem; color: var(--text-muted); }
+.ledger-saved-view-status { align-self: center; font-size: .82rem; color: var(--text-muted); }
 .ledger-column-order { display: grid; gap: 8px; }
 .ledger-column-order > p { margin: 0; color: var(--text-muted); font-size: .82rem; }
 .ledger-column-order-list { display: grid; gap: 4px; max-height: min(42vh, 400px); overflow: auto; }
