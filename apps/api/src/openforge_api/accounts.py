@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from decimal import Decimal, InvalidOperation
 from typing import Literal, cast
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, ValidationInfo, field_validator, model_validator
 
 from openforge_api.account_catalogue_source import (
@@ -619,6 +619,7 @@ def update_profile_account(
     profile_id: str,
     account_id: str,
     payload: AccountWritePayload,
+    request: Request = None,
 ) -> AccountResponse:
     try:
         resolved = resolve_catalogue_fields(payload)
@@ -629,6 +630,9 @@ def update_profile_account(
                 resolved.pop(field, None)
         if payload.expected_updated_at is not None:
             resolved["_expected_updated_at"] = payload.expected_updated_at
+        session = getattr(request.state, "auth_session", None) if request is not None else None
+        if session is not None:
+            resolved["_audit_actor"] = session.email
         updated = update_account(profile_id, account_id, resolved)
     except AccountMoneyError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
