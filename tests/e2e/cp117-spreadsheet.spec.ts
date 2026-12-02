@@ -167,6 +167,7 @@ test("Accounts cell handoff persists notes without changing balances or identity
   await expect(review).toBeVisible();
   await review.getByRole("button", { name: "Open record for review" }).click();
   const editor = page.getByRole("dialog", { name: "Edit account", exact: true });
+  await editor.getByRole("button", { name: "History / Notes" }).click();
   const notes = editor.getByRole("textbox", { name: "Notes", exact: true }).last();
   const next = before.notes === "Synthetic cell review saved" ? "Synthetic cell review saved again" : "Synthetic cell review saved";
   await notes.fill(next);
@@ -178,6 +179,7 @@ test("Accounts cell handoff persists notes without changing balances or identity
   await page.reload(); await ready(page, "accounts");
   await cell.dblclick(); await expect(review).toBeVisible();
   await review.getByRole("button", { name: "Open record for review" }).click();
+  await editor.getByRole("button", { name: "History / Notes" }).click();
   await expect(notes).toHaveValue(next);
   await page.keyboard.press("Escape");
 });
