@@ -6,7 +6,7 @@
 - [x] Reused the existing native cell dirty confirmation, pending Save state, saved-view controller, combined return URL and Account Workbench. No new presentation control or financial command was introduced.
 - [x] Added arrival-time dirty/pending and working-snapshot checks; Keep editing retains draft and focus, Discard deliberately applies the saved view, and a pending Save completes without view replacement.
 - [x] Scoped the transient column arrangement to one authenticated viewer/ledger return; ordinary Cancel, successful Save and warning correction restore order, width, visibility and warning context. Fresh entry still requires explicit Load.
-- [x] Final-source saved-view browser 29/29, flag-OFF 9/10 with the previously documented missing `Captured` fixture, web units 777/777, web typecheck/build and changed-source lint completed. Private runner evidence and issue receipt are reconciled at the checkpoint. Owner live saved-view activation and acceptance remain separate.
+- [x] Final-source saved-view browser 29/29, flag-OFF 9/10 with the previously documented missing `Captured` fixture, web units 777/777, web typecheck/build and changed-source lint completed. The reviewed normal-local migration, protected backup, narrow API/web flags, runtime identity and anonymous denial were verified at activation. Owner live Save/reload and Design Acceptance remain separate.
 
 Complete this for every feature, bug fix, component, fixture-backed UI, route or page change.
 
