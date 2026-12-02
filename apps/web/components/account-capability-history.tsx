@@ -2,8 +2,7 @@
 
 import { useRef, useState } from "react";
 import { apiBaseUrl } from "@/lib/api";
-import { formatDisplayDate } from "@/lib/tracker-summary";
-import { accountAuditSummary } from "@/lib/account-audit-summary";
+import { accountAuditSummary, formatAccountAuditTime } from "@/lib/account-audit-summary";
 import { LedgerLoadingIndicator } from "@/components/ledger-loading-indicator";
 
 type Entry = {
@@ -228,7 +227,7 @@ export function AccountCapabilityHistory({ accountId, profileId, visualV2 = fals
               <div className="workflow-editor-footer-primary"><button className="review-chip" onClick={() => correct(entry, "correction")} type="button">Correct this observation</button><button className="review-chip" onClick={() => correct(entry, "retraction")} type="button">Retract</button></div>
             </li>;
           })}
-          {history.account_audit.map(entry => <li className="financial-history-event" key={entry.audit_id}><div className="financial-history-event-heading"><strong>{entry.action === "updated" ? "Updated" : entry.action}</strong><time dateTime={entry.changed_at}>{formatDisplayDate(entry.changed_at)}</time></div><p>{accountAuditSummary(entry)}</p></li>)}
+          {history.account_audit.map(entry => <li className="financial-history-event" key={entry.audit_id}><div className="financial-history-event-heading"><strong>{entry.action === "updated" ? "Updated" : entry.action}</strong><time dateTime={entry.changed_at} title={entry.changed_at}>{formatAccountAuditTime(entry.changed_at)}</time></div><p>{accountAuditSummary(entry)}</p></li>)}
         </ol>
       </section>
     </div> : null}

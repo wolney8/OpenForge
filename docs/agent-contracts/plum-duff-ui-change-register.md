@@ -1,5 +1,19 @@
 # Plum Duff UI Change Register
 
+## 2 December owner correction — Account money editing and full row paint (#118, #106, #86)
+
+| ID | Area and requested outcome | Signed-off equivalent | Status |
+| --- | --- | --- | --- |
+| 683.WB8 | Align More actions, Cancel and Save controls in all six Workbench footers, closed and expanded. | Sportsbook/connected Lab full-frame footer | COMPLETE — direct control geometry checked at 2048 dark, 1440 light and 390 dark; expanded Account disclosure and all six V2 footers exercised. |
+| ACCOUNT-BALANCE-HISTORY-001a | Edit Current balance and Pending withdrawal in the persistent Account aside from every stage, using the native draft and footer Save. | Existing Balances controls and compact ledger editor | COMPLETE — synthetic browser exercised every Account stage, Add/owned/combined Edit, blank value, Apply/Enter/Escape, failed/stale Save and reload. |
+| ACCOUNT-BALANCE-HISTORY-001b | Audit actual Account money changes with before/after, exact server time and source/actor where available; show both histories. | Existing Account audit and balance observation | COMPLETE — synthetic API verified current-only, pending-only, combined, notes-only, Archived, invalid/stale, exact audit time and Account-only portable export/restore. The two-file normal API patch is active; owner financial records were not mutated. |
+| 684.ROW2 | Paint every direct record-row cell for hover and selection, including identity and Actions, across owned/combined ledgers. | Lab spreadsheet selection and warning row | COMPLETE — actual browser checked all twelve contexts, horizontal ends, hover/selection/blur and captured Account Actions at 1440 dark. Warning detail/empty rows remain outside record-row paint. |
+| 683.WB9 | Check adjacent money/date, stage, summary, scroll and return parity across six Workbenches; fix demonstrated drift. | Accepted Sportsbook/connected Lab Workbench | COMPLETE for the bounded pass — 14/14 nearby Workbench/warning/return browser cases passed; no further related drift was demonstrated in this batch. Owner whole-editor acceptance remains open. |
+
+The #106/#86 withdrawal follow-ups remain separate: editing an aggregate Pending withdrawal is not a transfer, request time, destination or receipt and does not activate scheduling.
+
+Before repair, the synthetic browser found the Account More actions control 6.4px lower than its footer peers, absent aside Edit affordances and an unpainted Actions cell; the synthetic API failed on the missing `money_changes` payload. After repair, focused V2 browser checks passed 7/7 and final row/footer checks 2/2; nearby V2 checks passed 14/14. The corresponding flag-OFF runs passed 10/10 each. The earlier 9/10 flag-OFF Notification History failure remains historical evidence; its unchanged test passed in these later isolated runs. Web units passed 764/764; typecheck, build and changed-source lint passed. Patched API focused tests passed 37/37 plus the Account-only export/restore round trip. The broader portable export (4) and restore (9) failures reproduce identically on untouched `a264709` due the existing Sportsbook Account-eligibility fixture. Private captures and logs remain uncommitted. Manual spoken screen-reader and owner acceptance remain unverified.
+
 ## 1 December 10:05 source review follow-up — PD-FIX-683.WB5/WB7 (#118)
 
 The reviewed `ab5273c` composition and its successful evidence remain intact. These three bounded source findings are corrected in the feature candidate; owner Design/Interaction Acceptance remains outstanding.

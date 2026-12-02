@@ -3857,6 +3857,7 @@ def write_account_audit_entry(
     profile_id: str,
     action: str,
     payload: dict[str, Any],
+    changed_at: str | None = None,
 ) -> None:
     connection.execute(
         """
@@ -3874,7 +3875,7 @@ def write_account_audit_entry(
             account_id,
             profile_id,
             action,
-            utc_now(),
+            changed_at or utc_now(),
             json.dumps(payload, sort_keys=True),
         ),
     )
@@ -11259,10 +11260,19 @@ def update_account(profile_id: str, account_id: str, payload: dict[str, Any]) ->
             raise HTTPException(409, "The Account changed elsewhere. Reopen it before saving; your draft has been retained.")
         payload = validate_account_money_payload(payload)
         balance_changed = "current_balance" in payload and payload["current_balance"] != row["current_balance"]
-        pending_changed = "pending_withdrawal_amount" in payload and payload["pending_withdrawal_amount"] != row["pending_withdrawal_amount"]
         timestamp = observation_time()
-        payload["last_balance_update"] = timestamp if balance_changed or pending_changed else row["last_balance_update"]
+        payload["last_balance_update"] = (
+            timestamp if balance_changed else row["last_balance_update"]
+        )
         payload["_server_updated_at"] = timestamp
+        money_changes = {}
+        for field in ("current_balance", "pending_withdrawal_amount"):
+            if field in payload and payload[field] != row[field]:
+                money_changes[field] = {"before": row[field], "after": payload[field]}
+        if money_changes:
+            payload["_audit_money_changes"] = money_changes
+            payload["_audit_source"] = "account-editor"
+        payload["_audit_changed_at"] = timestamp
         updated = _update_account_fields(profile_id, account_id, payload)
         if balance_changed and payload["current_balance"]:
             append_observation(connection, profile_id, account_id, payload["current_balance"],
@@ -11407,7 +11417,12 @@ def _update_account_fields(
                 "profile_id": profile_id,
                 **updated,
                 **({"commission_rate": commission_rate} if commission_was_supplied else {}),
+                **({"audit_version": 2, "money_changes": payload["_audit_money_changes"],
+                    "source": payload["_audit_source"],
+                    **({"actor": payload["_audit_actor"]} if payload.get("_audit_actor") else {})}
+                   if payload.get("_audit_money_changes") else {}),
             },
+            changed_at=payload.get("_audit_changed_at"),
         )
     return get_account(profile_id, account_id)
 
@@ -11453,7 +11468,18 @@ def list_account_audit_entries(
                 "payload": payload if isinstance(payload, dict) else {},
             }
         )
-    return entries
+    # Historical rows use second precision while native edits use microseconds.
+    # Lexical ordering puts a same-second ".123Z" before "Z"; compare instants.
+    def audit_order(entry: dict[str, Any]) -> tuple[datetime, str]:
+        try:
+            instant = datetime.fromisoformat(entry["changed_at"])
+            if instant.tzinfo is None:
+                instant = instant.replace(tzinfo=UTC)
+            return instant.astimezone(UTC), entry["audit_id"]
+        except (TypeError, ValueError):
+            return datetime.min.replace(tzinfo=UTC), entry["audit_id"]
+
+    return sorted(entries, key=audit_order, reverse=True)
 
 
 def upsert_profile_exchange_commission(

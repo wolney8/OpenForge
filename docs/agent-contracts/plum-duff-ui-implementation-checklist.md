@@ -2,6 +2,14 @@
 
 Complete this for every feature, bug fix, component, fixture-backed UI, route or page change.
 
+## 2 December Account context amounts, audit and row/Workbench parity — #118/#106/#86
+
+- [x] Registered 683.WB8/WB9, ACCOUNT-BALANCE-HISTORY-001a/b and 684.ROW2 before editing; reproduced footer misalignment, missing aside controls, unpainted Actions and absent money-change payload in disposable fixtures.
+- [x] Reused the accepted full-frame Workbench footer, Account draft/validation and native Save, existing Account audit/observation transaction, and Lab row selection tokens. Kept Account Review confirmation separate from ordinary Save.
+- [x] Checked all six Workbench footer consumers and twelve ledger row contexts. Synthetic browser covered Account Add and every stage, field Escape, failed/stale Save, reload, expanded More actions, horizontal scrolling, hover/selected combinations and responsive captures. API verified exact audit values/time, no pending-only observation, Archived behaviour and Account-only portable export/restore.
+- [x] Focused V2 browser 7/7, row/footer rerun 2/2, nearby V2 14/14; flag-OFF 10/10 in each run. API focused 37/37 plus direct portable round trip; web units 764/764, typecheck, build and changed-source lint passed. Broader portable suites retain 4 export and 9 restore baseline fixture failures, identically reproduced on untouched API source.
+- [ ] Owner Design/Interaction Acceptance and manual spoken screen-reader verification remain separate. Withdrawal transfer identity, request/receipt timing, scheduler and AI remain unimplemented.
+
 ## PD-FIX-683 bounded Workbench follow-up — 2026-12-01 / #118
 
 - [x] Registered 683.WB7a, 683.WB7b and 683.WB5a before editing; each new browser regression failed on untouched `ab5273c` for the reported symptom.

@@ -8,7 +8,7 @@ import { AccountFinancialSummary, AccountReviewButton } from "@/components/accou
 import { AccountCapabilityHistory } from "@/components/account-capability-history";
 import { AccountProviderIdentity } from "@/components/account-provider-identity";
 import { LedgerWorkbenchHost } from "@/components/ledger-workbench-host";
-import { DesignFinancialWorkbenchAside, DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchContext, DesignFinancialWorkbenchPageHead, financialWorkbenchSurfaceClass } from "@/components/design-financial-workbench-layout";
+import { DesignFinancialWorkbenchAside, DesignFinancialWorkbenchColumns, DesignFinancialWorkbenchContext, DesignFinancialWorkbenchFooter, DesignFinancialWorkbenchPageHead, financialWorkbenchSurfaceClass } from "@/components/design-financial-workbench-layout";
 import { ProfileOpportunityQueue } from "@/components/profile-opportunity-queue";
 import { ConfirmationDialog } from "@/components/confirmation-dialog";
 import { FinancialValue, FinancialValueReplayRow } from "@/components/financial-value";
@@ -48,7 +48,7 @@ import {
 } from "@/lib/ledger-ui";
 import type { TableColumn } from "@/lib/tracker-modules";
 import { formatDisplayDate } from "@/lib/tracker-summary";
-import { accountAuditSummary } from "@/lib/account-audit-summary";
+import { accountAuditSummary, formatAccountAuditTime } from "@/lib/account-audit-summary";
 import { LedgerCompactDate } from "@/components/ledger-compact-date";
 import { filterTrackerRows, getTrackerPageCount, paginateTrackerRows } from "@/lib/tracker-table";
 import type { TrackerRow } from "@/lib/tracker-types";
@@ -229,7 +229,7 @@ function AccountHistory({ accountId, profileId }: { accountId: string; profileId
             <li className="financial-history-event" key={entry.audit_id}>
               <div className="financial-history-event-heading">
                 <strong>{entry.action === "updated" ? "Updated" : entry.action}</strong>
-                <time dateTime={entry.changed_at}>{formatDisplayDate(entry.changed_at)}</time>
+                <time dateTime={entry.changed_at} title={entry.changed_at}>{formatAccountAuditTime(entry.changed_at)}</time>
               </div>
               <p>{accountAuditSummary(entry)}</p>
             </li>
@@ -238,6 +238,50 @@ function AccountHistory({ accountId, profileId }: { accountId: string; profileId
       ) : null}
     </details>
   );
+}
+
+function AccountContextMoneyEditor({ field, label, value, savedValue, onApply }: {
+  field: "current_balance" | "pending_withdrawal_amount";
+  label: string;
+  value: string;
+  savedValue: string;
+  onApply: (value: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+  const [error, setError] = useState("");
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const inputId = `account-context-${field.replaceAll("_", "-")}`;
+  const begin = () => { setDraft(value); setError(""); setEditing(true); };
+  useEffect(() => {
+    if (!editing) return;
+    const frame = requestAnimationFrame(() => document.getElementById(inputId)?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [editing, inputId]);
+  const apply = () => {
+    const problem = accountMoneyError(draft);
+    if (problem) { setError(problem); return; }
+    onApply(normalizeAccountMoney(draft));
+    setEditing(false);
+    setError("");
+    requestAnimationFrame(() => editButtonRef.current?.focus());
+  };
+  const cancel = () => { setDraft(value); setError(""); setEditing(false); requestAnimationFrame(() => editButtonRef.current?.focus()); };
+  return <span className="account-context-money" data-pd-id={`accounts.editor.context.${field}`} onKeyDown={event => {
+    if (!editing || !(event.target instanceof HTMLInputElement)) return;
+    if (event.key === "Enter") { event.preventDefault(); event.stopPropagation(); apply(); }
+    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancel(); }
+  }}>
+    {editing ? <>
+      <FinancialTextInput ariaLabel={label} ariaInvalid={Boolean(error)} ariaDescribedBy={error ? `${inputId}-error` : undefined} dataPdId={`accounts.editor.context.${field}.input`} id={inputId} onBlur={() => {}} onChange={setDraft} sanitizeInput={false} value={draft} valueTone={financialInputTone(draft)} />
+      {error ? <small className="error-text" id={`${inputId}-error`} role="alert">{error}</small> : null}
+      <span className="account-context-money-actions"><button className="button-link" onClick={apply} type="button">Apply {label}</button><button className="button-link" onClick={cancel} type="button">Cancel edit</button></span>
+    </> : <>
+      <span className="account-context-money-value" onDoubleClick={begin} title={`Double-click to edit ${label}`}>{accountMoneyDisplayValue(value) === "Unavailable" ? "Unavailable" : <FinancialValue value={accountMoneyDisplayValue(value)} />}</span>
+      <button aria-label={`Edit ${label}`} className="button-link account-context-money-edit" onClick={begin} ref={editButtonRef} type="button">Edit</button>
+      {value !== savedValue ? <small className="account-context-money-unsaved">Unsaved</small> : null}
+    </>}
+  </span>;
 }
 
 type AccountTableMode =
@@ -1115,6 +1159,12 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
     if (saveInFlightRef.current || isSaving || isArchiving) return false;
     setErrorMessage("");
     const isEditing = Boolean(selectedId);
+    const unAppliedContextInput = editorRef.current?.querySelector<HTMLInputElement>(".account-context-money input");
+    if (unAppliedContextInput) {
+      setErrorMessage("Apply or cancel the Account context amount edit before saving.");
+      unAppliedContextInput.focus();
+      return false;
+    }
     if(accountMoneyError(formState.current_balance)||accountMoneyError(formState.pending_withdrawal_amount)) {
       setActiveAccountStage("balances");
       setErrorMessage("Correct the Account money fields before saving.");
@@ -2084,16 +2134,20 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
               { label: "Profile", value: profileName || "Current Profile" },
               { label: "Status", value: selectedRow.status },
               { label: "Type", value: selectedRow.type },
-              { label: "Current balance", value: <FinancialValue value={accountMoneyDisplayValue(selectedRow.current_balance)} /> },
-              { label: "Pending withdrawal", value: <FinancialValue value={accountMoneyDisplayValue(selectedRow.pending_withdrawal_amount)} /> },
+              { label: "Current balance", value: <AccountContextMoneyEditor field="current_balance" key={`${selectedId}:current_balance`} label="Current balance" onApply={value => setFormState(current => ({ ...current, current_balance: value }))} savedValue={pristineFormState.current_balance} value={formState.current_balance} /> },
+              { label: "Pending withdrawal", value: <AccountContextMoneyEditor field="pending_withdrawal_amount" key={`${selectedId}:pending_withdrawal_amount`} label="Pending withdrawal" onApply={value => setFormState(current => ({ ...current, pending_withdrawal_amount: value }))} savedValue={pristineFormState.pending_withdrawal_amount} value={formState.pending_withdrawal_amount} /> },
               { label: "Cash total", value: selectedRow.counts_in_cash_total ? "Included" : "Excluded" },
               { label: "Last update", value: selectedRow.last_balance_update ? formatDisplayDate(selectedRow.last_balance_update) : "Not recorded" },
-            ] : [{ label: "Profile", value: profileName || "Current Profile" }]}>
+            ] : [
+              { label: "Profile", value: profileName || "Current Profile" },
+              { label: "Current balance", value: <AccountContextMoneyEditor field="current_balance" key="new:current_balance" label="Current balance" onApply={value => setFormState(current => ({ ...current, current_balance: value }))} savedValue={pristineFormState.current_balance} value={formState.current_balance} /> },
+              { label: "Pending withdrawal", value: <AccountContextMoneyEditor field="pending_withdrawal_amount" key="new:pending_withdrawal_amount" label="Pending withdrawal" onApply={value => setFormState(current => ({ ...current, pending_withdrawal_amount: value }))} savedValue={pristineFormState.pending_withdrawal_amount} value={formState.pending_withdrawal_amount} /> },
+            ]}>
               {selectedRow ? <AccountReviewButton className={labStyles.secondaryButton} profileId={profileId} accounts={[selectedRow]} accountId={selectedRow.account_id} accountName={selectedRow.account} /> : <p>Select an Account and record its known access and balance evidence.</p>}
             </DesignFinancialWorkbenchAside> : null}
             </DesignFinancialWorkbenchColumns>
           </div>
-              <div className={visualV2 ? labStyles.entryFooter : "workflow-editor-footer"} data-pd-id="accounts.editor.footer">
+              <DesignFinancialWorkbenchFooter className="workflow-editor-footer" data-pd-id="accounts.editor.footer" enabled={visualV2}>
                 <div className="workflow-editor-footer-primary">
                 {visualV2 ? (
                   <>
@@ -2118,7 +2172,7 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
                 {!visualV2 ? <button className="review-chip" disabled={isPending || isSaving || isArchiving} onClick={handleResetForm} type="button">Revert</button> : null}
                 {!visualV2 ? <button className="review-chip" disabled={isPending || isSaving || isArchiving} onClick={() => void closeEditor()} type="button">Cancel</button> : null}
                 </div>
-              </div>
+              </DesignFinancialWorkbenchFooter>
       </section>
             </LedgerWorkbenchHost>
         : null}

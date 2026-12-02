@@ -30,7 +30,9 @@
 .workbenchSurface :global(.sportsbook-offer-pair)>label{min-width:0}
 .workbenchSurface .modalFooter:global(.workflow-editor-footer){position:static;display:flex;justify-content:flex-end;align-items:center;gap:8px;inset:auto;width:100%;max-height:none;overflow:visible;margin-top:16px;padding:14px 0 0;border-top:1px solid var(--outline);background:transparent}
 .workbenchSurface .modalFooter details{margin-top:0}
-.workbenchSurface .modalFooter details summary{padding-block:9px}
+.workbenchSurface .modalFooter details summary{display:inline-flex;align-items:center;min-height:44px;padding:9px 15px}
+.workbenchSurface .modalFooter .primaryAction:global(.review-chip),.workbenchSurface .modalFooter .secondaryAction{min-height:44px;padding:9px 15px}
+.workbenchSurface .modalFooter :global(.workflow-editor-footer-primary){align-items:flex-start}
 .workbenchSurface :global(.form-grid){min-width:0}
 .workbenchSurface :global([data-pd-bet-workbench-fields]){grid-template-columns:minmax(0,1fr);gap:12px}
 .workbenchSurface :global([data-pd-bet-workbench-fields] > .ledger-editor-tab-panel > .editor-section[data-pd-financial-card="true"]){padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
