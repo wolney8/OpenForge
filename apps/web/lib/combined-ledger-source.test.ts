@@ -69,6 +69,8 @@ describe("combined ledger native contracts", () => {
     expect(safeCombinedLedgerReturn("accounts", "/tracker/accounts?f_bookmaker=Bookmaker+A")).toBeUndefined();
     expect(safeCombinedLedgerReturn("accounts", "//evil.invalid/tracker/accounts")).toBeUndefined();
     expect(safeCombinedLedgerReturn("accounts", "/tracker/accounts?returnTo=%2Fadmin")).toBeUndefined();
+    expect(safeCombinedLedgerReturn("accounts", "/tracker/accounts?layoutReturn=123e4567-e89b-42d3-a456-426614174000")).toBe("/tracker/accounts?layoutReturn=123e4567-e89b-42d3-a456-426614174000");
+    expect(safeCombinedLedgerReturn("accounts", "/tracker/accounts?layoutReturn=../../admin")).toBeUndefined();
     expect(safeCombinedLedgerReturn("accounts", "/tracker/sportsbook-bets")).toBeUndefined();
   });
 });

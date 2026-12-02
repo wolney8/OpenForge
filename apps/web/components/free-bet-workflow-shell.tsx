@@ -1298,7 +1298,7 @@ export function FreeBetWorkflowShell({
     setTableSort(snapshot.sort.key ? snapshot.sort as FreeBetTableSort : null);
     setQuery(snapshot.search);
     setCurrentPage(1);
-  });
+  }, () => !workflowVisible && !cellEditor.active);
 
   const [statusMessage, setStatusMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { apiBaseUrl } from "@/lib/api";
 import { DesignLedgerToolbarAction } from "@/components/design-ledger-screen";
 import { ledgerColumnContracts, ledgerHideableColumns } from "@/lib/ledger-column-contracts";
@@ -29,12 +29,17 @@ export function reconcileLedgerOrder(module: CombinedLedgerModule, saved: string
   return [...recognized, ...keys.filter(key => key !== "actions" && !recognized.includes(key)), "actions"];
 }
 
-export function useLedgerSavedView(module: CombinedLedgerModule, profileId: string | null, capture: () => LedgerViewSnapshot, apply: (snapshot: LedgerViewSnapshot) => void) {
+export function useLedgerSavedView(module: CombinedLedgerModule, profileId: string | null, capture: () => LedgerViewSnapshot, apply: (snapshot: LedgerViewSnapshot) => void, beforeApply?: () => boolean | Promise<boolean>) {
   const [loaded, setLoaded] = useState<{ url: string; response: SavedResponse } | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [readAttempt, setReadAttempt] = useState(0);
   const url = `${apiBaseUrl}/fund-manager/ledger-views/${module}${profileId ? `?profile_id=${encodeURIComponent(profileId)}` : ""}`;
+  const loadRequest = useRef(0);
+  // An in-flight read must consult the editor mounted when it resolves, not
+  // the callback captured when Load was pressed.
+  const currentCallbacks = useRef({ capture, apply, beforeApply });
+  useLayoutEffect(() => { currentCallbacks.current = { capture, apply, beforeApply }; }, [capture, apply, beforeApply]);
   const saved = loaded?.url === url ? loaded.response : null;
   useEffect(() => {
     if (!ledgerSavedViewsEnabled) return;
@@ -43,9 +48,11 @@ export function useLedgerSavedView(module: CombinedLedgerModule, profileId: stri
       if (!response.ok) throw new Error(`Saved view unavailable (${response.status})`);
       return response.json() as Promise<SavedResponse>;
     }).then(result => { if (current) { setLoaded({ url, response: result }); if (result.unavailable_profile_filter) setMessage("The saved Profile filter is no longer available. Choose an authorised Profile and save a new view."); } }).catch(error => { if (current) setMessage(error instanceof Error ? error.message : "Saved view unavailable"); });
-    return () => { current = false; };
+    return () => { current = false; loadRequest.current += 1; };
   }, [url, readAttempt]);
   const retry = useCallback(() => {
+    loadRequest.current += 1;
+    setBusy(false);
     setLoaded(null);
     setMessage("Refreshing saved view…");
     setReadAttempt(current => current + 1);
@@ -66,23 +73,35 @@ export function useLedgerSavedView(module: CombinedLedgerModule, profileId: stri
   }, [saved, busy, url, capture]);
   const load = useCallback(async () => {
     if (!saved?.snapshot || busy) { setMessage("No saved view available"); return; }
+    const request = ++loadRequest.current;
+    const workingAtRequest = JSON.stringify(currentCallbacks.current.capture());
     setBusy(true); setMessage("Loading saved view…");
     try {
       const response = await fetch(url, { credentials: "include", cache: "no-store" });
       if (!response.ok) throw new Error(`Saved view unavailable (${response.status})`);
       const current = await response.json() as SavedResponse;
+      if (request !== loadRequest.current) return;
       setLoaded({ url, response: current });
       if (current.unavailable_profile_filter) {
         setMessage("The saved Profile filter is no longer available. Choose an authorised Profile and save a new view.");
       } else if (!current.snapshot) {
         setMessage("No saved view available");
       } else {
-        apply(current.snapshot);
+        if (JSON.stringify(currentCallbacks.current.capture()) !== workingAtRequest) {
+          setMessage("Saved view not loaded because the working view changed. Load it again when ready.");
+          return;
+        }
+        if (currentCallbacks.current.beforeApply && !await currentCallbacks.current.beforeApply()) {
+          if (request === loadRequest.current) setMessage("Saved view not loaded. Finish or keep editing the current field, then try again.");
+          return;
+        }
+        if (request !== loadRequest.current) return;
+        currentCallbacks.current.apply(current.snapshot);
         setMessage("Saved view loaded");
       }
-    } catch (error) { setMessage(error instanceof Error ? error.message : "Saved view unavailable"); }
-    finally { setBusy(false); }
-  }, [saved, busy, url, apply]);
+    } catch (error) { if (request === loadRequest.current) setMessage(error instanceof Error ? error.message : "Saved view unavailable"); }
+    finally { if (request === loadRequest.current) setBusy(false); }
+  }, [saved, busy, url]);
   return { save, load, retry, busy, message, hasSaved: Boolean(saved?.snapshot), loading: saved === null };
 }
 

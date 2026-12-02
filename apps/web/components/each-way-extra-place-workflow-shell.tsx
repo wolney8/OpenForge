@@ -370,7 +370,7 @@ export function EachWayExtraPlaceWorkflowShell({
     setVisibleColumns(Object.fromEntries(Object.keys(defaultVisibleColumns).map(key => [key, !snapshot.columns.hidden.includes(({ back_odds: "backOdds", terms: "terms", place_odds: "placeOdds", win_lay_odds: "winLayOdds", win_lay_stake: "winLayStake", win_lay_liability: "winLiability", place_lay_odds: "placeLayOdds", place_lay_stake: "placeLayStake", place_lay_liability: "placeLiability", rating: "rating", implied_odds: "impliedOdds" } as Record<string, string>)[key])])) as ExtraPlaceVisibleColumns);
     setTableFilters(snapshot.filters as ExtraPlaceTableFilters);
     setQuery(snapshot.search); setCurrentPage(1);
-  });
+  }, () => !open && !cellEditor.active);
 
   const [guideDismissed, setGuideDismissed] = useState(false);
   const [loadouts, setLoadouts] = useState<QuickAddLoadout[]>([]);

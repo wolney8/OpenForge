@@ -614,7 +614,7 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
     setTableSort(snapshot.sort.key ? snapshot.sort as CashAdjustmentTableSort : null);
     setQuery(snapshot.search);
     setCurrentPage(1);
-  });
+  }, () => !workflowVisible && !cellEditor.active);
 
   const [statusMessage, setStatusMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");

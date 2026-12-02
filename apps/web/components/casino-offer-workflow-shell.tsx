@@ -1841,7 +1841,7 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
     setTableSort(snapshot.sort.key ? snapshot.sort as CasinoTableSort : null);
     setQuery(snapshot.search);
     setCurrentPage(1);
-  });
+  }, () => !workflowVisible && !cellEditor.active);
 
   const [statusMessage, setStatusMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");

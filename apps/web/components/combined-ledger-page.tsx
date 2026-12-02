@@ -34,6 +34,8 @@ import { commitOwnedExtraPlaceTyped, extraPlaceBookmakerOptions, extraPlaceTyped
 import { getNewSportsbookActivityAccountNamesByType, type AccountAuthorityRecord } from "@/lib/account-authorities";
 import { toDateTimeLocalValue } from "@/lib/date-format";
 import { useUnsavedChangesGuard } from "@/lib/use-unsaved-changes-guard";
+import { useAuthoritativeSession } from "@/components/session-bootstrap-gate";
+import { rememberLedgerWorkingLayout, takeLedgerWorkingLayout } from "@/lib/ledger-working-layout-return";
 import { presentLedgerCell, type LedgerSourceRecord } from "@/lib/combined-ledger-source";
 import { combinedLedgerFilters, combinedFilterOptions, combinedFilterValue, combinedIssueLabels, combinedIssueTone, matchesCombinedLedgerFilters } from "@/lib/combined-ledger-filters";
 import type { MasterAccountCatalogue, MasterAccountCatalogueRecord } from "@/lib/bookmaker-catalogue";
@@ -68,6 +70,8 @@ const identity = (row: OwnedRecord) => `${encodeURIComponent(row.profileId)}::${
 export function CombinedLedgerPage({ module }: { module: CombinedLedgerModule }) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const viewer = useAuthoritativeSession()?.email ?? "";
+  const [layoutReturnToken, setLayoutReturnToken] = useState("");
   const localProfile = searchParams.get("profile") ?? "all";
   const selectedFilters = useMemo(() => Object.fromEntries(combinedLedgerFilters[module].map(filter => [filter.key, searchParams.get(`f_${filter.key}`) ?? ""])), [module, searchParams]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
@@ -143,8 +147,35 @@ export function CombinedLedgerPage({ module }: { module: CombinedLedgerModule })
     setSortDescending(snapshot.sort.direction === "desc"); setPage(1);
     setExpandedWarningIdentity(null); setSelectedRowIdentity(null);
     router.replace(`/tracker/${module}?${params.toString()}`);
+  }, async () => {
+    if (cellSaving.current || cellPending) return false;
+    if (!activeCell) return true;
+    if (!activeCellDirty) return false;
+    return confirmDiscardCell();
   });
   const localProfileValid = localProfile === "all" || profiles.some(profile => profile.profile_id === localProfile);
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setLayoutReturnToken(crypto.randomUUID()));
+    return () => cancelAnimationFrame(frame);
+  }, [module]);
+  useEffect(() => {
+    if (!layoutReturnToken || !viewer) return;
+    rememberLedgerWorkingLayout(layoutReturnToken, viewer, module,
+      ledgerSnapshot(module, columnOrder, columnWidths, visibleColumnKeys, {}, { key: "", direction: "asc" }, "").columns);
+  }, [layoutReturnToken, viewer, module, columnOrder, columnWidths, visibleColumnKeys]);
+  useEffect(() => {
+    const token = searchParams.get("layoutReturn");
+    if (!token || !viewer) return;
+    const frame = requestAnimationFrame(() => {
+      const columns = takeLedgerWorkingLayout(token, viewer, module);
+      if (!columns) return;
+      setColumnOrder(reconcileLedgerOrder(module, columns.order));
+      setColumnWidths({ ...ledgerColumnWidths[module], ...columns.widths });
+      setVisibleColumnKeys(new Set(ledgerColumnContracts[module].map(column => column.key).filter(key => !columns.hidden.includes(key))));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [module, searchParams, viewer]);
 
   useEffect(() => {
     if (previousModule.current === module) return;
@@ -331,9 +362,11 @@ export function CombinedLedgerPage({ module }: { module: CombinedLedgerModule })
   if (current > 1) returnQuery.set("page", String(current));
   if (pageSize !== 8) returnQuery.set("size", String(pageSize));
   for (const filter of combinedLedgerFilters[module]) if (selectedFilters[filter.key]) returnQuery.set(`f_${filter.key}`, selectedFilters[filter.key]);
-  const returnPath = `/tracker/${module}${returnQuery.size ? `?${returnQuery.toString()}` : ""}`;
+  const workbenchReturnQuery = new URLSearchParams(returnQuery);
+  if (layoutReturnToken) workbenchReturnQuery.set("layoutReturn", layoutReturnToken);
+  const returnPath = `/tracker/${module}${workbenchReturnQuery.size ? `?${workbenchReturnQuery.toString()}` : ""}`;
   const rowHref = (row: OwnedRecord, warning?: string) => {
-    const returnWithWarning = new URLSearchParams(returnQuery);
+    const returnWithWarning = new URLSearchParams(workbenchReturnQuery);
     if (warning) {
       returnWithWarning.set("warning", identity(row));
       returnWithWarning.set("sy", String(Math.round(window.scrollY)));

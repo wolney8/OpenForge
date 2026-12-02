@@ -1,5 +1,9 @@
 # Plum Duff Known UI Pitfalls
 
+## Saved-view reads and combined Workbench return — 2026-12-02 / #118
+
+A Load Saved View request can start while the ledger is clean and resolve after a user opens or edits a cell. Checking only at click time discards that draft when the saved filter excludes its row. Recheck current dirty/pending editor state and the working snapshot at response time; Keep editing must retain input, error, focus and layout. A combined ledger unmounts on native Workbench entry, so unsaved order/width/visibility require a viewer/ledger-bound one-use return handoff. The `returnTo` URL must admit that token and take precedence over a stale generic previous-view link. Never turn this handoff into durable preference storage. Regression: `cp117-saved-ledger-views.spec.ts`.
+
 ## Account aside drafts and mixed-precision audit — 2026-12-02 / #118 and #106
 
 A compact aside editor may hold text before Apply. Register changed local text with the owning Workbench dirty guard, reset both inline editors on Revert, and let input and action-button Escape cancel only the active field. Merely opening an editor is not dirty. Use the accepted flat secondary button class; bare `button-link` adds a pill radius and hover lift. Account audit readers must share parsed-instant ordering because lexically `10:00:00Z` sorts ahead of the newer `10:00:00.123456Z`. Regression: `cp117-fix683-685.spec.ts` and `test_account_capability_history.py`.

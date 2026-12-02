@@ -612,7 +612,7 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
     setTableSort(snapshot.sort.key ? snapshot.sort as AccountSort : null);
     setQuery(snapshot.search);
     setCurrentPage(1);
-  });
+  }, () => !workflowVisible && !cellEditor.active);
 
   const [pageSize, setPageSize] = useState(8);
   const [statusMessage, setStatusMessage] = useState("");

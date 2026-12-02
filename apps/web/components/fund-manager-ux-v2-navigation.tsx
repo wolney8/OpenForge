@@ -274,7 +274,8 @@ export function FundManagerUxV2Breadcrumbs({ profileId, profileName }: { profile
       const combinedReturn = isCombinedLedgerModule(segment)
         ? safeCombinedLedgerReturn(segment, new URLSearchParams(window.location.search).get("returnTo") ?? undefined)
         : null;
-      if (parsed?.target === pathname && parsed.href.startsWith("/") && !parsed.href.startsWith("//")) setOrigin(parsed);
+      if (combinedReturn) setOrigin({ href: combinedReturn, label: "combined ledger", target: pathname, scrollY: 0 });
+      else if (parsed?.target === pathname && parsed.href.startsWith("/") && !parsed.href.startsWith("//")) setOrigin(parsed);
       else {
         const source = new URLSearchParams(window.location.search).get("source") ?? "";
         const reportSource = source.startsWith("report-") || source === "report-explorer";

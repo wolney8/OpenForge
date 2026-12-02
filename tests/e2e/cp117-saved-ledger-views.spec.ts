@@ -14,6 +14,266 @@ async function openSession(page: import("@playwright/test").Page) {
   await page.goto(authURL);
 }
 
+async function createEditableBet(page: import("@playwright/test").Page, name: string) {
+  const event = `Synthetic ${name} ${crypto.randomUUID().slice(0, 8)}`;
+  const created = await page.request.post("/api/profiles/profile-demo-001/sportsbook-bets", { data: {
+    event_name: event, bookmaker: "Bookmaker A", offer_type: "Bet & Get", bet_type: "Single",
+    fixture_type: "Football", status: "Prospecting", result: "Pending", back_stake: "10.00",
+    back_odds: "2.00", match_strategy: "Standard", lay_odds_1: "2.00",
+  } });
+  expect(created.status(), await created.text()).toBe(201);
+  return event;
+}
+
+test("saved view: delayed Load keeps a later combined inline draft and working filter", async ({ page }) => {
+  await openSession(page);
+  const event = await createEditableBet(page, "delayed view");
+  await page.goto(`/tracker/sportsbook-bets?q=${encodeURIComponent(event)}`);
+  const search = page.locator('[data-pd-id="combined.sportsbook-bets.search"] input');
+  await expect(search).toBeVisible();
+  await search.fill("saved-view-excludes-current-row");
+  await page.getByRole("button", { name: "Save View", exact: true }).click();
+  await expect(page.getByText("View saved", { exact: true })).toBeVisible();
+  await search.fill(event);
+  const cell = page.locator('td[data-ledger-column="event_name"][data-ledger-row]').first();
+  await expect(cell).toBeVisible();
+  let release: (() => void) | undefined;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  let intercepted: (() => void) | undefined;
+  const seen = new Promise<void>(resolve => { intercepted = resolve; });
+  await page.route("**/fund-manager/ledger-views/sportsbook-bets*", async route => {
+    if (route.request().method() !== "GET") return route.continue();
+    intercepted?.();
+    await held;
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Load Saved View" }).press("Enter");
+  await seen;
+  await cell.dblclick();
+  const input = page.locator('[data-pd-id="combined.sportsbook-bets.cell-editor.event_name"]');
+  await input.fill("Changed synthetic unsaved event");
+  release?.();
+  await expect(page.getByRole("button", { name: "Keep editing", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(input).toHaveValue("Changed synthetic unsaved event");
+  await expect(input).toBeFocused();
+  await expect(search).toHaveValue(event);
+  await expect(cell).toBeVisible();
+  await page.getByRole("button", { name: "Load Saved View" }).press("Enter");
+  await expect(page.getByRole("button", { name: "Discard changes", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(input).toHaveCount(0);
+  await expect(search).toHaveValue("saved-view-excludes-current-row");
+});
+
+test("saved view: invalid inline draft survives a delayed keyboard Load", async ({ page }) => {
+  await openSession(page);
+  const event = await createEditableBet(page, "invalid view");
+  await page.goto(`/tracker/sportsbook-bets?q=${encodeURIComponent(event)}`);
+  const search = page.locator('[data-pd-id="combined.sportsbook-bets.search"] input');
+  await search.fill("saved-view-excludes-current-row");
+  await page.getByRole("button", { name: "Save View", exact: true }).click();
+  await expect(page.getByText("View saved", { exact: true })).toBeVisible();
+  await search.fill(event);
+  const cell = page.locator('td[data-ledger-column="event_name"][data-ledger-row]').first();
+  await expect(cell).toBeVisible();
+  let release: (() => void) | undefined;
+  let intercepted: (() => void) | undefined;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const seen = new Promise<void>(resolve => { intercepted = resolve; });
+  await page.route("**/fund-manager/ledger-views/sportsbook-bets*", async route => {
+    if (route.request().method() !== "GET") return route.continue();
+    intercepted?.(); await held; await route.continue();
+  });
+  await page.getByRole("button", { name: "Load Saved View" }).press("Enter");
+  await seen;
+  await cell.dblclick();
+  const input = page.locator('[data-pd-id="combined.sportsbook-bets.cell-editor.event_name"]');
+  await input.fill("");
+  await input.press("Enter");
+  await expect(input).toBeVisible();
+  release?.();
+  await expect(page.getByRole("button", { name: "Keep editing", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(input).toHaveValue("");
+  await expect(search).toHaveValue(event);
+  await expect(cell).toBeVisible();
+});
+
+test("saved view: an obsolete delayed Load cannot replace a later working filter", async ({ page }) => {
+  await openSession(page);
+  await page.goto("/tracker/accounts");
+  const search = page.locator('[data-pd-id="combined.accounts.search"] input');
+  await search.fill("saved selection");
+  await page.getByRole("button", { name: "Save View", exact: true }).click();
+  await expect(page.getByText("View saved", { exact: true })).toBeVisible();
+  await search.fill("working selection");
+  let release: (() => void) | undefined;
+  let intercepted: (() => void) | undefined;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const seen = new Promise<void>(resolve => { intercepted = resolve; });
+  await page.route("**/fund-manager/ledger-views/accounts*", async route => {
+    if (route.request().method() !== "GET") return route.continue();
+    intercepted?.(); await held; await route.continue();
+  });
+  await page.getByRole("button", { name: "Load Saved View" }).click();
+  await seen;
+  await search.fill("newer working selection");
+  release?.();
+  await expect(page.getByText(/working view changed/i)).toBeVisible();
+  await expect(search).toHaveValue("newer working selection");
+});
+
+test("saved view: pending native Save finishes before a delayed Load can replace its row", async ({ page }) => {
+  await openSession(page);
+  const event = await createEditableBet(page, "pending view");
+  await page.goto(`/tracker/sportsbook-bets?q=${encodeURIComponent(event)}`);
+  const search = page.locator('[data-pd-id="combined.sportsbook-bets.search"] input');
+  await search.fill("saved-view-excludes-current-row");
+  await page.getByRole("button", { name: "Save View", exact: true }).click();
+  await expect(page.getByText("View saved", { exact: true })).toBeVisible();
+  await search.fill(event);
+  const cell = page.locator('td[data-ledger-column="event_name"][data-ledger-row]').first();
+  await expect(cell).toBeVisible();
+  let releaseLoad: (() => void) | undefined;
+  let releaseSave: (() => void) | undefined;
+  const heldLoad = new Promise<void>(resolve => { releaseLoad = resolve; });
+  const heldSave = new Promise<void>(resolve => { releaseSave = resolve; });
+  let sawLoad: (() => void) | undefined;
+  let sawSave: (() => void) | undefined;
+  const loadSeen = new Promise<void>(resolve => { sawLoad = resolve; });
+  const saveSeen = new Promise<void>(resolve => { sawSave = resolve; });
+  await page.route("**/fund-manager/ledger-views/sportsbook-bets*", async route => {
+    if (route.request().method() !== "GET") return route.continue();
+    sawLoad?.(); await heldLoad; await route.continue();
+  });
+  await page.route("**/profiles/profile-demo-001/sportsbook-bets/*", async route => {
+    if (route.request().method() !== "PUT") return route.continue();
+    sawSave?.(); await heldSave; await route.continue();
+  });
+  await page.getByRole("button", { name: "Load Saved View" }).click();
+  await loadSeen;
+  await cell.dblclick();
+  const input = page.locator('[data-pd-id="combined.sportsbook-bets.cell-editor.event_name"]');
+  await input.fill(`${event} saved`);
+  await input.press("Enter");
+  await saveSeen;
+  releaseLoad?.();
+  await expect(page.getByText(/Saved view not loaded/i)).toBeVisible();
+  await expect(search).toHaveValue(event);
+  releaseSave?.();
+  await expect(cell).toContainText(`${event} saved`);
+  await expect(input).toHaveCount(0);
+});
+
+test("saved view: owned Load cannot replace a newly opened Workbench", async ({ page }) => {
+  await openSession(page);
+  await page.goto("/profiles/profile-demo-001/tracker/accounts");
+  const search = page.locator('[data-pd-id="accounts.toolbar.search"] input');
+  await expect(search).toBeVisible();
+  await search.fill("saved-view-excludes-current-row");
+  await page.getByRole("button", { name: "Save View", exact: true }).click();
+  await expect(page.getByText("View saved", { exact: true })).toBeVisible();
+  await search.fill("Bookmaker A");
+  let release: (() => void) | undefined;
+  let intercepted: (() => void) | undefined;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const seen = new Promise<void>(resolve => { intercepted = resolve; });
+  await page.route("**/fund-manager/ledger-views/accounts?profile_id=*", async route => {
+    if (route.request().method() !== "GET") return route.continue();
+    intercepted?.(); await held; await route.continue();
+  });
+  await page.getByRole("button", { name: "Load Saved View" }).click();
+  await seen;
+  await page.locator('[data-pd-id="accounts.toolbar.add-row"]').click();
+  const workbench = page.locator('[data-pd-id="accounts.editor.workbench-surface"]');
+  await expect(workbench).toBeVisible();
+  const responseDone = page.waitForResponse(response => response.url().includes("/ledger-views/accounts") && response.request().method() === "GET");
+  release?.();
+  await responseDone;
+  await expect(workbench).toBeVisible();
+  await workbench.locator('[data-pd-id="accounts.editor.footer"]').getByRole("button", { name: "Cancel" }).click();
+  await expect(search).toHaveValue("Bookmaker A");
+});
+
+test("saved view: combined unsaved column layout survives Workbench Cancel", async ({ page }) => {
+  await openSession(page);
+  await page.goto("/tracker/accounts");
+  const grid = page.locator("table.data-table").first();
+  await expect(grid.locator("tbody tr:has(td[data-ledger-row])").first()).toBeVisible();
+  const accountHeader = grid.locator('thead th:has-text("Account ID")').first();
+  const handle = accountHeader.locator(".table-column-resize-handle");
+  const box = (await handle.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.up();
+  const width = (await accountHeader.boundingBox())!.width;
+  await page.locator('[data-pd-id="combined.accounts.columns"]').click();
+  await page.locator('[data-pd-id="accounts.column-order"]').getByRole("button", { name: "Move Account ID right" }).click();
+  await page.locator('[data-pd-id="combined.accounts.control-panel"]').getByLabel("Type", { exact: true }).uncheck();
+  await page.locator('[data-pd-id="combined.accounts.columns"]').click();
+  await grid.locator('tbody tr:has(td[data-ledger-column="actions"])').first().getByRole("link", { name: /Open/ }).click();
+  await expect(page).toHaveURL(/\/profiles\/[^/]+\/tracker\/accounts\?record=/);
+  await page.getByRole("button", { name: "Cancel", exact: true }).last().click();
+  await page.getByRole("link", { name: /Back to combined ledger/i }).click();
+  await expect(page).toHaveURL(/\/tracker\/accounts\?[^#]*layoutReturn=/);
+  await expect(grid.locator("thead th").nth(1)).not.toContainText("Account ID");
+  await expect(grid.locator("thead th").filter({ hasText: "Type" })).toHaveCount(0);
+  expect((await grid.locator('thead th:has-text("Account ID")').first().boundingBox())!.width).toBeCloseTo(width, 0);
+  await grid.locator('tbody tr:has(td[data-ledger-column="actions"])').first().getByRole("link", { name: /Open/ }).click();
+  const workbench = page.locator('[data-pd-id="accounts.editor.workbench-surface"]');
+  await expect(workbench).toBeVisible();
+  await workbench.locator('[data-pd-id="accounts.editor.stage.history"]').click();
+  await workbench.getByRole("textbox", { name: "Notes" }).fill(`Synthetic saved-view return ${crypto.randomUUID().slice(0, 8)}`);
+  await workbench.locator('[data-pd-id="accounts.editor.footer"] button[type="submit"]').click();
+  await expect(workbench).toHaveCount(0);
+  await page.getByRole("link", { name: /Back to combined ledger/i }).click();
+  await expect(page).toHaveURL(/\/tracker\/accounts\?[^#]*layoutReturn=/);
+  await expect(grid.locator("thead th").nth(1)).not.toContainText("Account ID");
+  await expect(grid.locator("thead th").filter({ hasText: "Type" })).toHaveCount(0);
+  expect((await grid.locator('thead th:has-text("Account ID")').first().boundingBox())!.width).toBeCloseTo(width, 0);
+  await page.reload();
+  await expect(grid.locator("thead th").nth(1)).toContainText("Account ID");
+  await expect(grid.locator("thead th").filter({ hasText: "Type" })).toHaveCount(1);
+});
+
+test("saved view: combined warning return restores unsaved columns and warning identity", async ({ page }) => {
+  await openSession(page);
+  const suffix = crypto.randomUUID().slice(0, 8);
+  const profileName = `Synthetic warning return ${suffix}`;
+  const profile = await page.request.post("/api/profiles/onboarding", { data: {
+    accounts: [], display_name: profileName, profile_code: `WARN-${suffix.toUpperCase()}`,
+    profile_relationship: "Personal", management_fee_percent: "0", investment_fee_percent: "0",
+    enabled_modules: modules.filter(module => module !== "accounts"), quick_actions: [], setup_path: "import", tracking_start_date: "2026-09-01",
+  } });
+  expect(profile.status(), await profile.text()).toBe(201);
+  const profileId = (await profile.json()).profile.profile_id as string;
+  const created = await page.request.post(`/api/profiles/${profileId}/accounts`, { data: {
+    account: "Bookmaker A", type: "Bookie", status: "Active", lifecycle_status: "Active",
+    channel: "Online", stake_access: "Normal", promo_access: "Full", restrictions: [],
+    current_balance: "", pending_withdrawal_amount: "0.00",
+  } });
+  expect(created.status(), await created.text()).toBe(201);
+  await page.goto(`/tracker/accounts?q=${encodeURIComponent(profileName)}`);
+  const grid = page.locator("table.data-table").first();
+  const warning = grid.locator('button[aria-controls^="ledger-warnings-"]').first();
+  await expect(warning).toBeVisible();
+  await page.locator('[data-pd-id="combined.accounts.columns"]').click();
+  await page.locator('[data-pd-id="accounts.column-order"]').getByRole("button", { name: "Move Account ID right" }).click();
+  await page.locator('[data-pd-id="combined.accounts.control-panel"]').getByLabel("Type", { exact: true }).uncheck();
+  await page.locator('[data-pd-id="combined.accounts.columns"]').click();
+  await warning.click();
+  await grid.locator('[data-ledger-warning-detail][aria-hidden="false"]').getByRole("button", { name: /^Review / }).first().click();
+  await expect(page).toHaveURL(/\/profiles\/[^/]+\/tracker\/accounts\?record=/);
+  await page.getByRole("button", { name: "Cancel", exact: true }).last().click();
+  await page.getByRole("link", { name: /Back to combined ledger/i }).click();
+  await expect(page).toHaveURL(/\/tracker\/accounts\?[^#]*layoutReturn=/);
+  await expect(grid.locator("thead th").nth(1)).not.toContainText("Account ID");
+  await expect(grid.locator("thead th").filter({ hasText: "Type" })).toHaveCount(0);
+  await expect(grid.locator('[data-ledger-warning-detail][aria-hidden="false"]')).toBeVisible();
+});
+
 for (const module of modules) for (const scope of ["owned", "combined"] as const) {
   test(`saved view: ${module} ${scope} reorder, save, reload, load and restore`, async ({ page }) => {
     await openSession(page);
