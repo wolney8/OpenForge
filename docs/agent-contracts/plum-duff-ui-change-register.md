@@ -1,5 +1,14 @@
 # Plum Duff UI Change Register
 
+## CP-117 durable ledger views and column order — #118
+
+| Existing ID | Scope | Status |
+| --- | --- | --- |
+| PD-PR-117A-26 | Pointer and accessible keyboard/touch column ordering across six owned and six combined ledgers; preserve resize, visibility, required keys, Profile-leading combined and Actions-last. | IN PROGRESS — approved implementation; normal API activation held. |
+| PD-PR-115D-07 | One versioned saved snapshot per authenticated viewer, scope and ledger: order, widths, visibility, supported filters and sort; explicit Save/Load and working-only Restore Default Columns. | IN PROGRESS — approved candidate schema/API and isolated verification; normal migration is a later decision. |
+
+The owner accepted 683.WB10/WB11 and the other reviewed Account corrections. This batch does not reopen their presentation scope. Financial records, editor drafts, selection and warning state remain outside saved views.
+
 ## 2 December Account Workbench presentation corrections — #118/#106
 
 | ID | Requested outcome | Approved boundary | Status |

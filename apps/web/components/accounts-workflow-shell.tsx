@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal, flushSync } from "react-dom";
+import { LedgerColumnOrderControls, LedgerSavedViewActions, ledgerOrderedColumns, ledgerSnapshot, reconcileLedgerOrder, useLedgerSavedView } from "@/components/ledger-saved-view";
 import { apiBaseUrl } from "@/lib/api";
 import { ledgerColumnContracts, ledgerColumnWidths } from "@/lib/ledger-column-contracts";
 import { AccountFinancialSummary, AccountReviewButton } from "@/components/account-review-panel";
@@ -596,6 +597,23 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
   const [query, setQuery] = useState("");
   const [mobileDetail, setMobileDetail] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
+  const [columnOrder, setColumnOrder] = useState<string[]>(() => ledgerColumnContracts["accounts"].map(column => column.key));
+  const savedView = useLedgerSavedView("accounts", profileId, () => ledgerSnapshot(
+    "accounts", columnOrder, columnWidths as Record<string, number>, visibleColumnKeys as Set<string>,
+    { ...tableFilters, __mode: tableMode } as Record<string, string>,
+    tableSort ?? { key: "", direction: "asc" }, query,
+  ), snapshot => {
+    setColumnOrder(reconcileLedgerOrder("accounts", snapshot.columns.order));
+    setColumnWidths({ ...ledgerColumnWidths["accounts"], ...snapshot.columns.widths } as typeof columnWidths);
+    setVisibleColumnKeys(new Set(ledgerColumnContracts["accounts"].map(column => column.key).filter(key => !snapshot.columns.hidden.includes(key))) as Set<AccountColumnKey>);
+    const { __mode, ...filters } = snapshot.filters;
+    setTableFilters(filters as AccountTableFilters);
+    if (__mode) setTableMode(__mode as AccountTableMode);
+    setTableSort(snapshot.sort.key ? snapshot.sort as AccountSort : null);
+    setQuery(snapshot.search);
+    setCurrentPage(1);
+  });
+
   const [pageSize, setPageSize] = useState(8);
   const [statusMessage, setStatusMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -966,8 +984,8 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
   }, [filterRows, query, reviewRows, tableSort]);
 
   const visibleTableColumns = useMemo(
-    () => tableColumns.filter((column) => visibleColumnKeys.has(column.key)),
-    [visibleColumnKeys]
+    () => ledgerOrderedColumns(tableColumns.filter((column) => visibleColumnKeys.has(column.key)), columnOrder),
+    [visibleColumnKeys, columnOrder]
   );
 
   const activeFilterCount = useMemo(
@@ -1470,7 +1488,7 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
                 <DesignLedgerToolbarAction ariaExpanded={isFilterModalOpen && filterDialogView === "filters"} dataPdId="accounts.toolbar.filter" onClick={() => { setFilterDialogView("filters"); setIsFilterModalOpen(true); }}>Filters</DesignLedgerToolbarAction>
                 {visibleFilterCount ? <DesignLedgerToolbarAction dataPdId="accounts.toolbar.clear-filters" onClick={clearViewFilters}>Clear Filters</DesignLedgerToolbarAction> : null}
                 <DesignLedgerToolbarAction ariaExpanded={isFilterModalOpen && filterDialogView === "columns"} dataPdId="accounts.toolbar.columns" onClick={() => { setFilterDialogView("columns"); setIsFilterModalOpen(true); }}>Columns</DesignLedgerToolbarAction>
-                <DesignLedgerToolbarAction dataPdId="accounts.toolbar.restore-columns" onClick={() => { setVisibleColumnKeys(new Set(defaultVisibleAccountColumns)); setColumnWidths(defaultAccountColumnWidths); }}>Restore Default Columns</DesignLedgerToolbarAction>
+                <DesignLedgerToolbarAction dataPdId="accounts.toolbar.restore-columns" onClick={() => { setVisibleColumnKeys(new Set(defaultVisibleAccountColumns)); setColumnOrder(ledgerColumnContracts["accounts"].map(column => column.key)); setColumnWidths(defaultAccountColumnWidths); }}>Restore Default Columns</DesignLedgerToolbarAction><LedgerSavedViewActions id="accounts" view={savedView} />
               </> : <div className="table-filter-button-wrap">
                 <button
                   aria-haspopup="dialog"
@@ -1785,6 +1803,7 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
                 </div> : null}
                 {(!visualV2 || filterDialogView === "columns") ? <section className="stack-tight" aria-label="Visible account columns">
                   <strong>Visible columns</strong>
+              <LedgerColumnOrderControls module="accounts" order={columnOrder} onChange={setColumnOrder} />
                   <div className="review-chip-row">
                     {tableColumns.map((column) => {
                       const locked = lockedAccountColumns.has(column.key);

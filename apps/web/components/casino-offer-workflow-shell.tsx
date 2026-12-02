@@ -5,6 +5,7 @@ import { ledgerDateSortValue } from "@/lib/ledger-compact-date";
 
 import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useTransition } from "react";
+import { LedgerColumnOrderControls, LedgerSavedViewActions, ledgerOrderedColumns, ledgerSnapshot, reconcileLedgerOrder, useLedgerSavedView } from "@/components/ledger-saved-view";
 import { apiBaseUrl } from "@/lib/api";
 import { ledgerColumnContracts, ledgerColumnWidths } from "@/lib/ledger-column-contracts";
 import { casinoValueLabel, displayedCasinoValue } from "@/lib/ledger-row-presentation";
@@ -1825,6 +1826,23 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
   const [query, setQuery] = useState(initialQuery);
   const [mobileDetail, setMobileDetail] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
+  const [columnOrder, setColumnOrder] = useState<string[]>(() => ledgerColumnContracts["casino-offers"].map(column => column.key));
+  const savedView = useLedgerSavedView("casino-offers", profileId, () => ledgerSnapshot(
+    "casino-offers", columnOrder, columnWidths as Record<string, number>, visibleColumnKeys as Set<string>,
+    { ...tableFilters, __mode: tableMode } as Record<string, string>,
+    tableSort ?? { key: "", direction: "asc" }, query,
+  ), snapshot => {
+    setColumnOrder(reconcileLedgerOrder("casino-offers", snapshot.columns.order));
+    setColumnWidths({ ...ledgerColumnWidths["casino-offers"], ...snapshot.columns.widths } as typeof columnWidths);
+    setVisibleColumnKeys(new Set(ledgerColumnContracts["casino-offers"].map(column => column.key).filter(key => !snapshot.columns.hidden.includes(key))) as Set<CasinoColumnKey>);
+    const { __mode, ...filters } = snapshot.filters;
+    setTableFilters(filters as CasinoTableFilterState);
+    if (__mode) setTableMode(__mode as CasinoOfferTableMode);
+    setTableSort(snapshot.sort.key ? snapshot.sort as CasinoTableSort : null);
+    setQuery(snapshot.search);
+    setCurrentPage(1);
+  });
+
   const [statusMessage, setStatusMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [showOfferIdentityValidation, setShowOfferIdentityValidation] = useState(false);
@@ -1857,11 +1875,10 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
   });
   const clearStatusMessage = useCallback(() => setStatusMessage(""), []);
   const tableColumns = useMemo(
-    () =>
-      casinoTableColumns.filter((column) =>
-        visibleColumnKeys.has(column.key as CasinoColumnKey)
-      ),
-    [visibleColumnKeys]
+    () => ledgerOrderedColumns(
+      casinoTableColumns.filter((column) => visibleColumnKeys.has(column.key as CasinoColumnKey)), columnOrder
+    ),
+    [visibleColumnKeys, columnOrder]
   );
   const hiddenColumnCount = useMemo(
     () =>
@@ -3776,7 +3793,7 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
             <button aria-label="Open casino-offer filter and column controls" className={`icon-button table-filter-button${hasActiveTableControls ? " has-active-table-controls" : ""}`} onClick={() => setIsFilterModalOpen(true)} title="Filter and columns" type="button"><svg aria-hidden="true" className="table-filter-icon" fill="none" viewBox="0 0 24 24"><path d="M4 6h16l-6.5 7.3v4.9l-3 1.8v-6.7L4 6Z" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" /></svg>{hasActiveTableControls ? <span aria-label={`${activeTableControlCount} active table controls`} className="table-filter-badge">{activeTableControlCount > 9 ? "9+" : activeTableControlCount}</span> : null}</button>
             {hasActiveTableControls ? <button aria-label="Clear active casino-offer filters and hidden-column states" className="table-filter-clear" onClick={() => { clearTableFilters(); setVisibleColumnKeys(new Set(defaultVisibleCasinoColumns)); }} type="button">×</button> : null}
           </div>}
-          {visualV2 ? <><DesignLedgerToolbarAction dataPdId="casino-offers.toolbar.columns" onClick={() => { setFilterDialogView("columns"); setIsFilterModalOpen(true); }}>Columns</DesignLedgerToolbarAction><DesignLedgerToolbarAction dataPdId="casino-offers.toolbar.restore-columns" onClick={() => { setVisibleColumnKeys(new Set(defaultVisibleCasinoColumns)); setColumnWidths(defaultCasinoColumnWidths); }}>Restore Default Columns</DesignLedgerToolbarAction></> : null}
+          {visualV2 ? <><DesignLedgerToolbarAction dataPdId="casino-offers.toolbar.columns" onClick={() => { setFilterDialogView("columns"); setIsFilterModalOpen(true); }}>Columns</DesignLedgerToolbarAction><DesignLedgerToolbarAction dataPdId="casino-offers.toolbar.restore-columns" onClick={() => { setVisibleColumnKeys(new Set(defaultVisibleCasinoColumns)); setColumnOrder(ledgerColumnContracts["casino-offers"].map(column => column.key)); setColumnWidths(defaultCasinoColumnWidths); }}>Restore Default Columns</DesignLedgerToolbarAction><LedgerSavedViewActions id="casino-offers" view={savedView} /></> : null}
         </DesignLedgerToolbar>
         {!tableCollapsed ? (
           <>
@@ -4116,6 +4133,7 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
             </div> : null}
             {(!visualV2 || filterDialogView === "columns") ? <section className="stack">
               <strong>Visible columns</strong>
+              <LedgerColumnOrderControls module="casino-offers" order={columnOrder} onChange={setColumnOrder} />
               <div className="review-chip-row">
                 {casinoTableColumns.map((column) => {
                   const key = column.key as CasinoColumnKey;

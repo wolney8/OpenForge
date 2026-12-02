@@ -24,6 +24,7 @@ import { sportsbookRevisionHeader } from "@/lib/sportsbook-record-revision";
 import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { MouseEvent as ReactMouseEvent, ReactNode, SetStateAction } from "react";
+import { LedgerColumnOrderControls, LedgerSavedViewActions, ledgerOrderedColumns, ledgerSnapshot, reconcileLedgerOrder, useLedgerSavedView } from "@/components/ledger-saved-view";
 import { apiBaseUrl } from "@/lib/api";
 import {
   fetchJsonAndCache,
@@ -3174,6 +3175,23 @@ export function SportsbookWorkflowShell({ profileId, profileName, initialQuery =
   const [columnWidths, setColumnWidths] = useState<SportsbookColumnWidths>(defaultSportsbookColumnWidths);
   const [mobileDetail, setMobileDetail] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
+  const [columnOrder, setColumnOrder] = useState<string[]>(() => ledgerColumnContracts["sportsbook-bets"].map(column => column.key));
+  const savedView = useLedgerSavedView("sportsbook-bets", profileId, () => ledgerSnapshot(
+    "sportsbook-bets", columnOrder, columnWidths as Record<string, number>, visibleColumnKeys as Set<string>,
+    { ...tableFilters, __mode: tableMode } as Record<string, string>,
+    tableSort ?? { key: "", direction: "asc" }, query,
+  ), snapshot => {
+    setColumnOrder(reconcileLedgerOrder("sportsbook-bets", snapshot.columns.order));
+    setColumnWidths({ ...ledgerColumnWidths["sportsbook-bets"], ...snapshot.columns.widths } as typeof columnWidths);
+    setVisibleColumnKeys(new Set(ledgerColumnContracts["sportsbook-bets"].map(column => column.key).filter(key => !snapshot.columns.hidden.includes(key))) as Set<SportsbookColumnKey>);
+    const { __mode, ...filters } = snapshot.filters;
+    setTableFilters(filters as SportsbookTableFilterState);
+    if (__mode) setTableMode(__mode as SportsbookTableMode);
+    setTableSort(snapshot.sort.key ? snapshot.sort as SportsbookTableSort : null);
+    setQuery(snapshot.search);
+    setCurrentPage(1);
+  });
+
   const [statusMessage, setStatusMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [previewCalculation, setPreviewCalculation] = useState<SportsbookCalculationPreview | null>(null);
@@ -3339,11 +3357,10 @@ export function SportsbookWorkflowShell({ profileId, profileName, initialQuery =
   });
   const clearStatusMessage = useCallback(() => setStatusMessage(""), []);
   const tableColumns = useMemo(
-    () =>
-      sportsbookTableColumns.filter((column) =>
-        visibleColumnKeys.has(column.key as SportsbookColumnKey)
-      ),
-    [visibleColumnKeys]
+    () => ledgerOrderedColumns(
+      sportsbookTableColumns.filter((column) => visibleColumnKeys.has(column.key as SportsbookColumnKey)), columnOrder
+    ),
+    [visibleColumnKeys, columnOrder]
   );
 
   const hasOpenModal = (workflowVisible && !cellEditor.active && (!visualV2 || quickCaptureOpen)) || isFilterModalOpen || Boolean(outcomeModalState);
@@ -8056,7 +8073,7 @@ export function SportsbookWorkflowShell({ profileId, profileName, initialQuery =
             </button>
             {hasActiveTableControls ? <button aria-label="Clear active sportsbook filters and hidden-column states" className="table-filter-clear" onClick={() => { clearTableFilters(); setVisibleColumnKeys(new Set(defaultVisibleSportsbookColumns)); }} type="button">×</button> : null}
           </div>}
-          {visualV2 ? <><DesignLedgerToolbarAction dataPdId="sportsbook.toolbar.columns" onClick={() => { setFilterDialogView("columns"); setIsFilterModalOpen(true); }}>Columns</DesignLedgerToolbarAction><DesignLedgerToolbarAction dataPdId="sportsbook.toolbar.restore-columns" onClick={() => { setVisibleColumnKeys(new Set(defaultVisibleSportsbookColumns)); setColumnWidths(defaultSportsbookColumnWidths); }}>Restore Default Columns</DesignLedgerToolbarAction></> : null}
+          {visualV2 ? <><DesignLedgerToolbarAction dataPdId="sportsbook.toolbar.columns" onClick={() => { setFilterDialogView("columns"); setIsFilterModalOpen(true); }}>Columns</DesignLedgerToolbarAction><DesignLedgerToolbarAction dataPdId="sportsbook.toolbar.restore-columns" onClick={() => { setVisibleColumnKeys(new Set(defaultVisibleSportsbookColumns)); setColumnOrder(ledgerColumnContracts["sportsbook-bets"].map(column => column.key)); setColumnWidths(defaultSportsbookColumnWidths); }}>Restore Default Columns</DesignLedgerToolbarAction><LedgerSavedViewActions id="sportsbook-bets" view={savedView} /></> : null}
         </DesignLedgerToolbar>
         <LedgerQuickActions
           ledgerType="Sportsbook"
@@ -8510,6 +8527,7 @@ export function SportsbookWorkflowShell({ profileId, profileName, initialQuery =
             </div> : null}
             {(!visualV2 || filterDialogView === "columns") ? <section className="stack">
               <strong>Visible columns</strong>
+              <LedgerColumnOrderControls module="sportsbook-bets" order={columnOrder} onChange={setColumnOrder} />
               <div className="review-chip-row">
                 {sportsbookTableColumns.map((column) => {
                   const key = column.key as SportsbookColumnKey;

@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, type Dispatch, type RefObject, type SetStateAction, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { Children, Fragment, isValidElement, type ReactNode, type Dispatch, type RefObject, type SetStateAction, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FinancialValue, FinancialValueReplayGroup } from "@/components/financial-value";
 import { FinancialReadValue, type FinancialReadState } from "@/components/financial-read-value";
@@ -23,7 +23,8 @@ import {
 } from "@/components/bookmaker-identity";
 import { LedgerAddRowButton } from "@/components/ledger-add-row-button";
 import { DesignLedgerSearch } from "@/components/design-ledger-search";
-import { ledgerColumnWidths } from "@/lib/ledger-column-contracts";
+import { ledgerColumnContracts, ledgerColumnWidths, ledgerHideableColumns } from "@/lib/ledger-column-contracts";
+import { LedgerColumnOrderControls, LedgerSavedViewActions, ledgerOrderedColumns, ledgerSnapshot, reconcileLedgerOrder, useLedgerSavedView } from "@/components/ledger-saved-view";
 import { DesignLedgerScreen, DesignLedgerToolbar, DesignLedgerToolbarAction, DesignLedgerPrimaryAction, DesignLedgerPagination, DesignPageHead, DesignLedgerNarrowToggle, DesignLedgerMobileRows, designPageHeadClasses, designLedgerClasses } from "@/components/design-ledger-screen";
 import { DesignLabSelect } from "@/components/design-lab-select";
 import { ledgerRangeAnchor } from "@/lib/ledger-range-anchor";
@@ -358,6 +359,19 @@ export function EachWayExtraPlaceWorkflowShell({
   // The table unmounts while the page-flow Workbench is open. Keep its resize
   // state with the ledger owner so Edit and warning return restore the grid.
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>(ledgerColumnWidths["each-way-extra-places"]);
+  const [columnOrder, setColumnOrder] = useState(() => ledgerColumnContracts["each-way-extra-places"].map(column => column.key));
+  const savedView = useLedgerSavedView("each-way-extra-places", profileId, () => ledgerSnapshot(
+    "each-way-extra-places", columnOrder, columnWidths,
+    new Set(ledgerColumnContracts["each-way-extra-places"].map(column => column.key).filter(key => !ledgerHideableColumns["each-way-extra-places"].has(key) || visibleColumns[({ backOdds: "back_odds", terms: "terms", placeOdds: "place_odds", winLayOdds: "win_lay_odds", winLayStake: "win_lay_stake", winLiability: "win_lay_liability", placeLayOdds: "place_lay_odds", placeLayStake: "place_lay_stake", placeLiability: "place_lay_liability", rating: "rating", impliedOdds: "implied_odds" } as Record<string, ExtraPlaceVisibleColumn>)[key]])),
+    tableFilters as Record<string, string>, { key: "", direction: "asc" }, query,
+  ), snapshot => {
+    setColumnOrder(reconcileLedgerOrder("each-way-extra-places", snapshot.columns.order));
+    setColumnWidths({ ...ledgerColumnWidths["each-way-extra-places"], ...snapshot.columns.widths });
+    setVisibleColumns(Object.fromEntries(Object.keys(defaultVisibleColumns).map(key => [key, !snapshot.columns.hidden.includes(({ back_odds: "backOdds", terms: "terms", place_odds: "placeOdds", win_lay_odds: "winLayOdds", win_lay_stake: "winLayStake", win_lay_liability: "winLiability", place_lay_odds: "placeLayOdds", place_lay_stake: "placeLayStake", place_lay_liability: "placeLiability", rating: "rating", implied_odds: "impliedOdds" } as Record<string, string>)[key])])) as ExtraPlaceVisibleColumns);
+    setTableFilters(snapshot.filters as ExtraPlaceTableFilters);
+    setQuery(snapshot.search); setCurrentPage(1);
+  });
+
   const [guideDismissed, setGuideDismissed] = useState(false);
   const [loadouts, setLoadouts] = useState<QuickAddLoadout[]>([]);
   const [deleteTarget, setDeleteTarget] = useState<Row | null>(null);
@@ -1171,7 +1185,7 @@ export function EachWayExtraPlaceWorkflowShell({
             ) : null}
           </span>
         </div> : null}
-        {visualV2 ? <><DesignLedgerToolbarAction dataPdId="extra-place.toolbar.columns" onClick={() => { setFilterDialogView("columns"); setIsFilterModalOpen(true); }}>Columns</DesignLedgerToolbarAction><DesignLedgerToolbarAction dataPdId="extra-place.toolbar.restore-columns" onClick={() => setVisibleColumns(defaultVisibleColumns)}>Restore Default Columns</DesignLedgerToolbarAction></> : null}
+        {visualV2 ? <><DesignLedgerToolbarAction dataPdId="extra-place.toolbar.columns" onClick={() => { setFilterDialogView("columns"); setIsFilterModalOpen(true); }}>Columns</DesignLedgerToolbarAction><DesignLedgerToolbarAction dataPdId="extra-place.toolbar.restore-columns" onClick={() => { setVisibleColumns(defaultVisibleColumns); setColumnOrder(ledgerColumnContracts["each-way-extra-places"].map(column => column.key)); setColumnWidths({ ...ledgerColumnWidths["each-way-extra-places"] }); }}>Restore Default Columns</DesignLedgerToolbarAction><LedgerSavedViewActions id="extra-place" view={savedView} /></> : null}
       </DesignLedgerToolbar>
       <div className="extra-place-table-heading-controls">
         <div
@@ -1254,6 +1268,7 @@ export function EachWayExtraPlaceWorkflowShell({
       />}
       {visualV2 ? <DesignLedgerNarrowToggle expanded={mobileDetail} onToggle={() => setMobileDetail(value => !value)} /> : null}
       <ExtraPlaceTable
+        columnOrder={columnOrder}
         columnWidths={columnWidths}
         setColumnWidths={setColumnWidths}
         warningRows={warningRows}
@@ -1624,6 +1639,8 @@ export function EachWayExtraPlaceWorkflowShell({
         ? createPortal(
             <ExtraPlaceFilterDialog
               dialogRef={filterDialogRef}
+              columnOrder={columnOrder}
+              onColumnOrderChange={setColumnOrder}
               filters={tableFilters}
               view={filterDialogView}
               visualV2={visualV2}
@@ -1671,6 +1688,8 @@ function Stat({
 }
 function ExtraPlaceFilterDialog({
   dialogRef,
+  columnOrder,
+  onColumnOrderChange,
   filters,
   view,
   visualV2,
@@ -1682,6 +1701,8 @@ function ExtraPlaceFilterDialog({
   visibleColumns,
 }: {
   dialogRef: RefObject<HTMLElement | null>;
+  columnOrder: string[];
+  onColumnOrderChange: (order: string[]) => void;
   filters: ExtraPlaceTableFilters;
   view: "filters" | "columns";
   visualV2: boolean;
@@ -1818,6 +1839,7 @@ function ExtraPlaceFilterDialog({
           className="extra-place-filter-columns"
         >
           <strong>Visible columns</strong>
+          <LedgerColumnOrderControls module="each-way-extra-places" order={columnOrder} onChange={onColumnOrderChange} />
           <div className="extra-place-quick-choice-row">
             {columns.map(([key, label]) => (
               <button
@@ -1859,6 +1881,7 @@ function ExtraPlaceFilterDialog({
   );
 }
 function ExtraPlaceTable({
+  columnOrder,
   columnWidths,
   setColumnWidths,
   warningRows,
@@ -1878,6 +1901,7 @@ function ExtraPlaceTable({
   onResult,
   selectedRowId,
 }: {
+  columnOrder: string[];
   columnWidths: Record<string, number>;
   setColumnWidths: Dispatch<SetStateAction<Record<string, number>>>;
   warningRows: ReturnType<typeof useLedgerWarningExpansion>;
@@ -1897,17 +1921,13 @@ function ExtraPlaceTable({
   onResult: (row: Row, result: string) => void;
   selectedRowId: string | null;
 }) {
-  const columns = [
-    "date", "runner", "bookmaker", "stake", "backOdds", "terms", "placeOdds",
-    "winLayOdds", "winLayStake", "winLiability", "placeLayOdds", "placeLayStake",
-    "placeLiability", "rating", "impliedOdds", "qualLoss", "epProfit", "status", "actions",
-  ] as const;
+  const columns = ledgerColumnContracts["each-way-extra-places"].map(column => column.key);
   const visible = (key: (typeof columns)[number]) =>
     !["backOdds", "terms", "placeOdds", "winLayOdds", "winLayStake", "winLiability", "placeLayOdds", "placeLayStake", "placeLiability", "rating", "impliedOdds"].includes(key) ||
     visibleColumns[
       ({ backOdds: "back_odds", terms: "terms", placeOdds: "place_odds", winLayOdds: "win_lay_odds", winLayStake: "win_lay_stake", winLiability: "win_lay_liability", placeLayOdds: "place_lay_odds", placeLayStake: "place_lay_stake", placeLiability: "place_lay_liability", rating: "rating", impliedOdds: "implied_odds" } as Record<string, ExtraPlaceVisibleColumn>)[key]
     ];
-  const activeColumns = columns.filter(visible);
+  const activeColumns = ledgerOrderedColumns(columns.filter(visible).map(key => ({ key })), visualV2 ? columnOrder : []).map(column => column.key);
   const startResize = (
     event: React.MouseEvent<HTMLSpanElement>,
     key: (typeof columns)[number],
@@ -1936,43 +1956,12 @@ function ExtraPlaceTable({
         </colgroup>
         <thead>
           <tr>
-            <ResizableHeader label="Date / time" onResize={(event) => startResize(event, "date")} />
-            <ResizableHeader label="Runner / Race" onResize={(event) => startResize(event, "runner")} />
-            <ResizableHeader className="extra-place-column-back" label="Bookmaker" onResize={(event) => startResize(event, "bookmaker")} />
-            <ResizableHeader className="extra-place-column-back" label="E/W Stake" onResize={(event) => startResize(event, "stake")} />
-            {visibleColumns.back_odds ? (
-              <ResizableHeader className="extra-place-column-back" label="Back Odds" onResize={(event) => startResize(event, "backOdds")} />
-            ) : null}
-            {visibleColumns.terms ? (
-              <ResizableHeader className="extra-place-column-back" label="E/W Terms" onResize={(event) => startResize(event, "terms")} />
-            ) : null}
-            {visibleColumns.place_odds ? (
-              <ResizableHeader className="extra-place-column-back" label="Place Odds" onResize={(event) => startResize(event, "placeOdds")} />
-            ) : null}
-            {visibleColumns.win_lay_odds ? (
-              <ResizableHeader className="extra-place-column-win-lay" label="Win Lay Odds" onResize={(event) => startResize(event, "winLayOdds")} />
-            ) : null}
-            {visibleColumns.win_lay_stake ? (
-              <ResizableHeader className="extra-place-column-win-lay" label="Win Lay Stake" onResize={(event) => startResize(event, "winLayStake")} />
-            ) : null}
-            {visibleColumns.win_lay_liability ? (
-              <ResizableHeader className="extra-place-column-win-lay" label="Win Lay Liab" onResize={(event) => startResize(event, "winLiability")} />
-            ) : null}
-            {visibleColumns.place_lay_odds ? (
-              <ResizableHeader className="extra-place-column-place-lay" label="Place Lay Odds" onResize={(event) => startResize(event, "placeLayOdds")} />
-            ) : null}
-            {visibleColumns.place_lay_stake ? (
-              <ResizableHeader className="extra-place-column-place-lay" label="Place Lay Stake" onResize={(event) => startResize(event, "placeLayStake")} />
-            ) : null}
-            {visibleColumns.place_lay_liability ? (
-              <ResizableHeader className="extra-place-column-place-lay" label="Place Lay Liab" onResize={(event) => startResize(event, "placeLiability")} />
-            ) : null}
-            {visibleColumns.rating ? <ResizableHeader label="Rating %" onResize={(event) => startResize(event, "rating")} /> : null}
-            {visibleColumns.implied_odds ? <ResizableHeader label="Implied Odds" onResize={(event) => startResize(event, "impliedOdds")} /> : null}
-            <ResizableHeader label="Qual Loss" onResize={(event) => startResize(event, "qualLoss")} />
-            <ResizableHeader label="EP Profit" onResize={(event) => startResize(event, "epProfit")} />
-            <ResizableHeader label="Status" onResize={(event) => startResize(event, "status")} />
-            <ResizableHeader label="Actions" onResize={(event) => startResize(event, "actions")} />
+            {activeColumns.map(key => <ResizableHeader
+              className={key === "bookmaker" || key === "stake" || ["backOdds", "terms", "placeOdds"].includes(key) ? "extra-place-column-back" : ["winLayOdds", "winLayStake", "winLiability"].includes(key) ? "extra-place-column-win-lay" : ["placeLayOdds", "placeLayStake", "placeLiability"].includes(key) ? "extra-place-column-place-lay" : undefined}
+              key={key}
+              label={ledgerColumnContracts["each-way-extra-places"].find(column => column.key === key)?.label ?? key}
+              onResize={event => startResize(event, key)}
+            />)}
           </tr>
         </thead>
         <tbody>
@@ -1996,6 +1985,7 @@ function ExtraPlaceTable({
               selected={selectedRowId === row.each_way_extra_place_id}
               visualV2={visualV2}
               visibleColumns={visibleColumns}
+              columnOrder={columnOrder}
             />
             {visualV2 ? <LedgerWarningDetailsRow identity={row.each_way_extra_place_id} colSpan={activeColumns.length} open={warningRows.expandedId === row.each_way_extra_place_id} record={row.runner || row.race || row.each_way_extra_place_id} profile={profileName} warnings={displayedExtraPlaceIssues(row, currentTime).map(label => ledgerWarningPresentation("each-way-extra-places", label))} onClose={() => warningRows.close(row.each_way_extra_place_id)} onReview={warning => onWarning(row, warning.label)} /> : null}
           </Fragment>)}
@@ -2024,6 +2014,7 @@ function LedgerRow({
   selected,
   visualV2,
   visibleColumns,
+  columnOrder,
   onDelete,
   onEdit,
   onResult,
@@ -2041,6 +2032,7 @@ function LedgerRow({
   selected: boolean;
   visualV2: boolean;
   visibleColumns: ExtraPlaceVisibleColumns;
+  columnOrder: string[];
   onDelete: () => void;
   onEdit: () => void;
   onResult: (result: string) => void;
@@ -2079,6 +2071,7 @@ function LedgerRow({
       }}
       tabIndex={0}
     >
+      <ExtraPlaceOrderedCells order={visualV2 ? columnOrder : []}>
       <td {...cell("date")}>
         {!visualV2 && (row.calculation_state === "historical_imported" ? <div className="row-issue-overlay"><span className="table-chip table-chip-warning">Historical / Manual</span></div> : displayIssues.length > 0 ? (
           <div aria-label={`Issues for ${row.runner || "Extra Place row"}`} className="row-issue-overlay">
@@ -2173,9 +2166,16 @@ function LedgerRow({
           </button>
         </div>}
       </td>
+      </ExtraPlaceOrderedCells>
     </tr>
     </FinancialValueReplayGroup>
   );
+}
+function ExtraPlaceOrderedCells({ children, order }: { children: ReactNode; order: string[] }) {
+  if (!order.length) return <>{children}</>;
+  const positions = new Map(order.map((key, index) => [key, index]));
+  const keyOf = (child: ReactNode) => isValidElement<{ "data-ledger-column"?: string }>(child) ? child.props["data-ledger-column"] ?? "actions" : "actions";
+  return <>{Children.toArray(children).sort((left, right) => (positions.get(keyOf(left)) ?? Number.MAX_SAFE_INTEGER) - (positions.get(keyOf(right)) ?? Number.MAX_SAFE_INTEGER))}</>;
 }
 function RatingPill({ rating }: { rating: string | null | undefined }) {
   const numericRating = asNumber(rating);

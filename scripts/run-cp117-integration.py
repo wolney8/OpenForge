@@ -86,6 +86,8 @@ def fixture_environment(
             "OPENFORGE_DESIGN_LAB_ENABLED": "true",
             "OPENFORGE_TASK_ANNOTATIONS_ISOLATED_ENABLED": "true",
             "OPENFORGE_TASK_ANNOTATIONS_REVIEW_ISOLATED_ENABLED": "true",
+            "OPENFORGE_LEDGER_VIEWS_ISOLATED_ENABLED": "true",
+            "NEXT_PUBLIC_OPENFORGE_LEDGER_SAVED_VIEWS_ENABLED": "true",
             "NEXT_PUBLIC_OPENFORGE_OPPORTUNITY_TASK_ANNOTATIONS_ENABLED": "true",
             "NEXT_PUBLIC_OPENFORGE_OPPORTUNITY_PERSONAL_REVIEW_ENABLED": "true",
             "NEXT_PUBLIC_OPENFORGE_ACCOUNT_CAPABILITY_HISTORY_ENABLED": "true",
@@ -177,6 +179,11 @@ def seed_and_issue_session(env: dict[str, str]) -> str:
     from openforge_api.task_annotations import install_isolated_schema
 
     install_isolated_schema()
+    from openforge_api.ledger_view_migration import apply_to_connection as install_ledger_views
+    from openforge_api.db import connect as connect_candidate
+
+    with connect_candidate() as ledger_view_connection:
+        install_ledger_views(ledger_view_connection)
     from openforge_api.accounts import AccountWritePayload, update_profile_account
     from openforge_api.db import get_account
     from starlette.requests import Request

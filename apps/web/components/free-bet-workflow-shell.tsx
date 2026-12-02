@@ -14,6 +14,7 @@ import { getFreeBetIssueBadges, isFreeBetExpiryRelevantRow } from "@/lib/ledger-
 
 import type { MouseEvent as ReactMouseEvent, ReactNode, SetStateAction } from "react";
 import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useTransition } from "react";
+import { LedgerColumnOrderControls, LedgerSavedViewActions, ledgerOrderedColumns, ledgerSnapshot, reconcileLedgerOrder, useLedgerSavedView } from "@/components/ledger-saved-view";
 import { apiBaseUrl } from "@/lib/api";
 import {
   fetchJsonAndCache,
@@ -1282,6 +1283,23 @@ export function FreeBetWorkflowShell({
   const [query, setQuery] = useState(initialQuery);
   const [mobileDetail, setMobileDetail] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
+  const [columnOrder, setColumnOrder] = useState<string[]>(() => ledgerColumnContracts["free-bets"].map(column => column.key));
+  const savedView = useLedgerSavedView("free-bets", profileId, () => ledgerSnapshot(
+    "free-bets", columnOrder, columnWidths as Record<string, number>, visibleColumnKeys as Set<string>,
+    { ...tableFilters, __mode: tableMode } as Record<string, string>,
+    tableSort ?? { key: "", direction: "asc" }, query,
+  ), snapshot => {
+    setColumnOrder(reconcileLedgerOrder("free-bets", snapshot.columns.order));
+    setColumnWidths({ ...ledgerColumnWidths["free-bets"], ...snapshot.columns.widths } as typeof columnWidths);
+    setVisibleColumnKeys(new Set(ledgerColumnContracts["free-bets"].map(column => column.key).filter(key => !snapshot.columns.hidden.includes(key))) as Set<FreeBetColumnKey>);
+    const { __mode, ...filters } = snapshot.filters;
+    setTableFilters(filters as FreeBetTableFilterState);
+    if (__mode) setTableMode(__mode as FreeBetTableMode);
+    setTableSort(snapshot.sort.key ? snapshot.sort as FreeBetTableSort : null);
+    setQuery(snapshot.search);
+    setCurrentPage(1);
+  });
+
   const [statusMessage, setStatusMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [previewCalculation, setPreviewCalculation] = useState<FreeBetCalculationPreview | null>(null);
@@ -1330,11 +1348,10 @@ export function FreeBetWorkflowShell({
   });
   const clearStatusMessage = useCallback(() => setStatusMessage(""), []);
   const tableColumns = useMemo(
-    () =>
-      freeBetTableColumns.filter((column) =>
-        visibleColumnKeys.has(column.key as FreeBetColumnKey)
-      ),
-    [visibleColumnKeys]
+    () => ledgerOrderedColumns(
+      freeBetTableColumns.filter((column) => visibleColumnKeys.has(column.key as FreeBetColumnKey)), columnOrder
+    ),
+    [visibleColumnKeys, columnOrder]
   );
   const hiddenColumnCount = useMemo(
     () =>
@@ -3510,7 +3527,7 @@ export function FreeBetWorkflowShell({
               </button>
             ) : null}
           </div>}
-          {visualV2 ? <><DesignLedgerToolbarAction dataPdId="free-bets.toolbar.columns" onClick={() => { setFilterDialogView("columns"); setIsFilterModalOpen(true); }}>Columns</DesignLedgerToolbarAction><DesignLedgerToolbarAction dataPdId="free-bets.toolbar.restore-columns" onClick={() => { setVisibleColumnKeys(new Set(defaultVisibleFreeBetColumns)); setColumnWidths(defaultFreeBetColumnWidths); }}>Restore Default Columns</DesignLedgerToolbarAction></> : null}
+          {visualV2 ? <><DesignLedgerToolbarAction dataPdId="free-bets.toolbar.columns" onClick={() => { setFilterDialogView("columns"); setIsFilterModalOpen(true); }}>Columns</DesignLedgerToolbarAction><DesignLedgerToolbarAction dataPdId="free-bets.toolbar.restore-columns" onClick={() => { setVisibleColumnKeys(new Set(defaultVisibleFreeBetColumns)); setColumnOrder(ledgerColumnContracts["free-bets"].map(column => column.key)); setColumnWidths(defaultFreeBetColumnWidths); }}>Restore Default Columns</DesignLedgerToolbarAction><LedgerSavedViewActions id="free-bets" view={savedView} /></> : null}
         </DesignLedgerToolbar>
         <LedgerQuickActions
           ledgerType="Free Bets"
@@ -3943,6 +3960,7 @@ export function FreeBetWorkflowShell({
             </div> : null}
             {(!visualV2 || filterDialogView === "columns") ? <section className="stack">
               <strong>Visible columns</strong>
+              <LedgerColumnOrderControls module="free-bets" order={columnOrder} onChange={setColumnOrder} />
               <div className="review-chip-row">
                 {freeBetTableColumns.map((column) => {
                   const key = column.key as FreeBetColumnKey;

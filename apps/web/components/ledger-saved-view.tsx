@@ -1,0 +1,104 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { apiBaseUrl } from "@/lib/api";
+import { ledgerColumnContracts, ledgerHideableColumns } from "@/lib/ledger-column-contracts";
+import type { CombinedLedgerModule } from "@/lib/profile-scope";
+
+export const ledgerSavedViewsEnabled = process.env.NEXT_PUBLIC_OPENFORGE_LEDGER_SAVED_VIEWS_ENABLED === "true";
+
+export type LedgerViewSnapshot = {
+  version: 1;
+  columns: { order: string[]; widths: Record<string, number>; hidden: string[] };
+  filters: Record<string, string>;
+  sort: { key: string; direction: "asc" | "desc" };
+  search: string;
+  profile_filter: string;
+};
+type SavedResponse = { revision: number; snapshot: LedgerViewSnapshot | null; unavailable_profile_filter: boolean };
+
+export function ledgerOrderedColumns<T extends { key: string }>(columns: T[], order: string[]): T[] {
+  const positions = new Map(order.map((key, index) => [key, index]));
+  return [...columns].sort((a, b) => a.key === "actions" ? 1 : b.key === "actions" ? -1 : (positions.get(a.key) ?? Number.MAX_SAFE_INTEGER) - (positions.get(b.key) ?? Number.MAX_SAFE_INTEGER));
+}
+
+export function reconcileLedgerOrder(module: CombinedLedgerModule, saved: string[]): string[] {
+  const keys = ledgerColumnContracts[module].map(column => column.key);
+  const recognized = saved.filter((key, index) => keys.includes(key) && saved.indexOf(key) === index && key !== "actions");
+  return [...recognized, ...keys.filter(key => key !== "actions" && !recognized.includes(key)), "actions"];
+}
+
+export function useLedgerSavedView(module: CombinedLedgerModule, profileId: string | null, capture: () => LedgerViewSnapshot, apply: (snapshot: LedgerViewSnapshot) => void) {
+  const [loaded, setLoaded] = useState<{ url: string; response: SavedResponse } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const url = `${apiBaseUrl}/fund-manager/ledger-views/${module}${profileId ? `?profile_id=${encodeURIComponent(profileId)}` : ""}`;
+  const saved = loaded?.url === url ? loaded.response : null;
+  useEffect(() => {
+    if (!ledgerSavedViewsEnabled) return;
+    let current = true;
+    void fetch(url, { credentials: "include", cache: "no-store" }).then(async response => {
+      if (!response.ok) throw new Error(`Saved view unavailable (${response.status})`);
+      return response.json() as Promise<SavedResponse>;
+    }).then(result => { if (current) setLoaded({ url, response: result }); }).catch(error => { if (current) setMessage(error instanceof Error ? error.message : "Saved view unavailable"); });
+    return () => { current = false; };
+  }, [url]);
+  const save = useCallback(async () => {
+    if (!saved || busy) return;
+    setBusy(true); setMessage("Saving view…");
+    try {
+      const response = await fetch(url, { method: "PUT", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expected_revision: saved.revision, snapshot: capture() }) });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(typeof body.detail === "string" ? body.detail : `Save failed (${response.status})`);
+      }
+      setLoaded({ url, response: await response.json() as SavedResponse });
+      setMessage("View saved");
+    } catch (error) { setMessage(error instanceof Error ? error.message : "View save failed"); }
+    finally { setBusy(false); }
+  }, [saved, busy, url, capture]);
+  const load = useCallback(() => {
+    if (!saved?.snapshot) { setMessage("No saved view available"); return; }
+    if (saved.unavailable_profile_filter) { setMessage("The saved Profile filter is no longer available. Choose an authorised Profile and save a new view."); return; }
+    apply(saved.snapshot);
+    setMessage("Saved view loaded");
+  }, [saved, apply]);
+  return { save, load, busy, message, hasSaved: Boolean(saved?.snapshot), loading: saved === null };
+}
+
+export function LedgerSavedViewActions({ view, id }: { view: ReturnType<typeof useLedgerSavedView>; id: string }) {
+  if (!ledgerSavedViewsEnabled) return null;
+  return <div className="ledger-saved-view-actions" data-pd-id={`${id}.saved-view`}>
+    <button className="button-link" disabled={view.busy || view.loading} onClick={() => void view.save()} type="button">Save View</button>
+    <button className="button-link" disabled={view.busy || view.loading || !view.hasSaved} onClick={view.load} type="button">Load Saved View</button>
+    {view.message ? <span aria-live="polite" role={view.message.includes("failed") || view.message.includes("unavailable") || view.message.includes("changed") ? "alert" : "status"}>{view.message}</span> : null}
+  </div>;
+}
+
+export function LedgerColumnOrderControls({ module, order, onChange }: { module: CombinedLedgerModule; order: string[]; onChange: (order: string[]) => void }) {
+  const labels = new Map(ledgerColumnContracts[module].map(column => [column.key, column.label]));
+  const movable = order.filter(key => key !== "actions" && labels.has(key));
+  const move = (from: string, to: string) => {
+    if (from === to || to === "actions") return;
+    const next = [...order];
+    const fromIndex = next.indexOf(from), toIndex = next.indexOf(to);
+    if (fromIndex < 0 || toIndex < 0) return;
+    next.splice(fromIndex, 1); next.splice(toIndex, 0, from);
+    onChange(reconcileLedgerOrder(module, next));
+  };
+  if (!ledgerSavedViewsEnabled) return null;
+  return <div aria-label="Column order" className="ledger-column-order" data-pd-id={`${module}.column-order`}>
+    <strong>Column order</strong>
+    <p>Drag a column, or use Move left and Move right. Actions stays last.</p>
+    <div className="ledger-column-order-list">{movable.map((key, index) => <div className="ledger-column-order-item" draggable key={key} onDragStart={event => event.dataTransfer.setData("text/plain", key)} onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); move(event.dataTransfer.getData("text/plain"), key); }}>
+      <span aria-hidden="true" className="material-symbols-outlined">drag_indicator</span><span>{labels.get(key)}</span>
+      <button aria-label={`Move ${labels.get(key)} left`} className="button-link" disabled={index === 0} onClick={() => move(key, movable[index - 1])} type="button">←</button>
+      <button aria-label={`Move ${labels.get(key)} right`} className="button-link" disabled={index === movable.length - 1} onClick={() => move(key, movable[index + 1])} type="button">→</button>
+    </div>)}</div>
+  </div>;
+}
+
+export function ledgerSnapshot(module: CombinedLedgerModule, order: string[], widths: Record<string, number>, visible: Set<string>, filters: Record<string, string>, sort: { key: string; direction: "asc" | "desc" }, search: string, profileFilter = ""): LedgerViewSnapshot {
+  const allowed = ledgerColumnContracts[module].map(column => column.key);
+  return { version: 1, columns: { order: reconcileLedgerOrder(module, order), widths: Object.fromEntries(Object.entries(widths).filter(([key, value]) => allowed.includes(key) && key !== "actions" && Number.isInteger(value) && value >= 64 && value <= 2000)), hidden: allowed.filter(key => ledgerHideableColumns[module].has(key) && !visible.has(key)) }, filters, sort, search, profile_filter: profileFilter };
+}

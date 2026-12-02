@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     task_annotations_normal_enabled: bool = False
     task_annotations_review_isolated_enabled: bool = False
     task_annotations_review_normal_enabled: bool = False
+    ledger_views_isolated_enabled: bool = False
+    ledger_views_normal_enabled: bool = False
 
     model_config = SettingsConfigDict(
         env_prefix="OPENFORGE_",

@@ -4,6 +4,7 @@ import { ledgerDateSortValue } from "@/lib/ledger-compact-date";
 
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useTransition } from "react";
+import { LedgerColumnOrderControls, LedgerSavedViewActions, ledgerOrderedColumns, ledgerSnapshot, reconcileLedgerOrder, useLedgerSavedView } from "@/components/ledger-saved-view";
 import { apiBaseUrl } from "@/lib/api";
 import { ledgerColumnContracts, ledgerColumnWidths } from "@/lib/ledger-column-contracts";
 import { formatUkLedgerDateTime } from "@/lib/ledger-row-presentation";
@@ -598,6 +599,23 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
   const [query, setQuery] = useState("");
   const [mobileDetail, setMobileDetail] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
+  const [columnOrder, setColumnOrder] = useState<string[]>(() => ledgerColumnContracts["cash-adjustments"].map(column => column.key));
+  const savedView = useLedgerSavedView("cash-adjustments", profileId, () => ledgerSnapshot(
+    "cash-adjustments", columnOrder, columnWidths as Record<string, number>, visibleColumnKeys as Set<string>,
+    { ...tableFilters, __mode: tableMode } as Record<string, string>,
+    tableSort ?? { key: "", direction: "asc" }, query,
+  ), snapshot => {
+    setColumnOrder(reconcileLedgerOrder("cash-adjustments", snapshot.columns.order));
+    setColumnWidths({ ...ledgerColumnWidths["cash-adjustments"], ...snapshot.columns.widths } as typeof columnWidths);
+    setVisibleColumnKeys(new Set(ledgerColumnContracts["cash-adjustments"].map(column => column.key).filter(key => !snapshot.columns.hidden.includes(key))) as Set<CashAdjustmentColumnKey>);
+    const { __mode, ...filters } = snapshot.filters;
+    setTableFilters(filters as CashAdjustmentTableFilterState);
+    if (__mode) setTableMode(__mode as CashAdjustmentTableMode);
+    setTableSort(snapshot.sort.key ? snapshot.sort as CashAdjustmentTableSort : null);
+    setQuery(snapshot.search);
+    setCurrentPage(1);
+  });
+
   const [statusMessage, setStatusMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [settledDeleteGuardRowId, setSettledDeleteGuardRowId] = useState<string | null>(null);
@@ -629,11 +647,10 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
   });
   const clearStatusMessage = useCallback(() => setStatusMessage(""), []);
   const tableColumns = useMemo(
-    () =>
-      cashAdjustmentTableColumns.filter((column) =>
-        visibleColumnKeys.has(column.key as CashAdjustmentColumnKey)
-      ),
-    [visibleColumnKeys]
+    () => ledgerOrderedColumns(
+      cashAdjustmentTableColumns.filter((column) => visibleColumnKeys.has(column.key as CashAdjustmentColumnKey)), columnOrder
+    ),
+    [visibleColumnKeys, columnOrder]
   );
   const hiddenColumnCount = useMemo(
     () =>
@@ -1871,7 +1888,7 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
             <button aria-label="Open cash-adjustment filter and column controls" className={`icon-button table-filter-button${hasActiveTableControls ? " has-active-table-controls" : ""}`} onClick={() => setIsFilterModalOpen(true)} title="Filter and columns" type="button"><svg aria-hidden="true" className="table-filter-icon" fill="none" viewBox="0 0 24 24"><path d="M4 6h16l-6.5 7.3v4.9l-3 1.8v-6.7L4 6Z" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" /></svg>{hasActiveTableControls ? <span aria-label={`${activeTableControlCount} active table controls`} className="table-filter-badge">{activeTableControlCount > 9 ? "9+" : activeTableControlCount}</span> : null}</button>
             {hasActiveTableControls ? <button aria-label="Clear active cash-adjustment filters and hidden-column states" className="table-filter-clear" onClick={() => { clearTableFilters(); setVisibleColumnKeys(new Set(defaultVisibleCashAdjustmentColumns)); }} type="button">×</button> : null}
           </div> : null}
-          {visualV2 ? <><DesignLedgerToolbarAction dataPdId="cash-adjustments.toolbar.columns" onClick={() => { setFilterDialogView("columns"); setIsFilterModalOpen(true); }}>Columns</DesignLedgerToolbarAction><DesignLedgerToolbarAction dataPdId="cash-adjustments.toolbar.restore-columns" onClick={() => { setVisibleColumnKeys(new Set(defaultVisibleCashAdjustmentColumns)); setColumnWidths(defaultCashAdjustmentColumnWidths); }}>Restore Default Columns</DesignLedgerToolbarAction></> : null}
+          {visualV2 ? <><DesignLedgerToolbarAction dataPdId="cash-adjustments.toolbar.columns" onClick={() => { setFilterDialogView("columns"); setIsFilterModalOpen(true); }}>Columns</DesignLedgerToolbarAction><DesignLedgerToolbarAction dataPdId="cash-adjustments.toolbar.restore-columns" onClick={() => { setVisibleColumnKeys(new Set(defaultVisibleCashAdjustmentColumns)); setColumnOrder(ledgerColumnContracts["cash-adjustments"].map(column => column.key)); setColumnWidths(defaultCashAdjustmentColumnWidths); }}>Restore Default Columns</DesignLedgerToolbarAction><LedgerSavedViewActions id="cash-adjustments" view={savedView} /></> : null}
         </DesignLedgerToolbar>
         <LedgerQuickActions
           ledgerType="Cash Adjustments"
@@ -2215,6 +2232,7 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
             </div> : null}
             {(!visualV2 || filterDialogView === "columns") ? <section className="stack">
               <strong>Visible columns</strong>
+              <LedgerColumnOrderControls module="cash-adjustments" order={columnOrder} onChange={setColumnOrder} />
               <div className="review-chip-row">
                 {cashAdjustmentTableColumns.map((column) => {
                   const key = column.key as CashAdjustmentColumnKey;
