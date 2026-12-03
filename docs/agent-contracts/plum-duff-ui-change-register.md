@@ -11,7 +11,7 @@
 
 This batch preserves the deployed saved-view authority, native grid commands, owner data and API 8010. The separate Extra Place custom-range difference remains open.
 
-Executed source checks: `pd-fix-690-693.spec.ts` 3/3, affected warning/saved-view/anchored-control browser suite 54/54, spreadsheet/six-ledger V2 21 passed with six expected flag-OFF skips, web units 779/779, typecheck and production build passed. Changed-source lint: zero errors, ten retained warnings in unchanged portions of financial editors. The independent rollback result is recorded below when run from the checkpointed source. Synthetic browser captures and recordings remain private.
+Executed source checks: `pd-fix-690-693.spec.ts` 3/3, affected warning/saved-view/anchored-control browser suite 54/54, spreadsheet/six-ledger V2 21 passed with six expected flag-OFF skips, web units 779/779, typecheck and production build passed. Changed-source lint: zero errors, ten retained warnings in unchanged portions of financial editors. Independent flag-OFF rollback passed 9/10; the Profile-directory `Captured` assertion still fails against the existing synthetic fixture, while Position and six-ledger rollback checks passed. Synthetic browser captures and recordings remain private.
 
 ## 3 December shared ledger controls adoption — #118
 
