@@ -6,6 +6,13 @@ import { focusLedgerWarningField } from "@/lib/ledger-warning-target";
 
 export type LedgerRowWarning = { label: string; message?: string; actionLabel?: string; tone?: "info" | "orange" | "warning" | "danger"; field?: string };
 
+export function highestLedgerWarningTone(warnings: Pick<LedgerRowWarning, "tone">[]): NonNullable<LedgerRowWarning["tone"]> {
+  if (warnings.some(warning => warning.tone === "danger")) return "danger";
+  if (warnings.some(warning => warning.tone === "warning")) return "warning";
+  if (warnings.some(warning => warning.tone === "orange")) return "orange";
+  return "info";
+}
+
 /** DOM elements from a warning row are destroyed while its owned editor replaces the ledger. */
 export function useLedgerWarningReturnFocus({ gridId, profileId, ready }: { gridId: string; profileId: string; ready: boolean }) {
   const pending = useRef<{ recordId: string; warning: string; column: string | null; actionId: string | null; pageX: number; pageY: number; tableX: number; tableY: number } | null>(null);
@@ -67,13 +74,13 @@ export function useLedgerWarningExpansion(visibleRecordIds: string[]) {
   };
 }
 
-export function LedgerWarningTrigger({ count, open, identity, record, profile, onToggle, triggerRef }: {
-  count: number; open: boolean; identity: string; record: string; profile: string; onToggle: () => void; triggerRef?: Ref<HTMLButtonElement>;
+export function LedgerWarningTrigger({ count, open, identity, record, profile, onToggle, triggerRef, tone = "warning" }: {
+  count: number; open: boolean; identity: string; record: string; profile: string; onToggle: () => void; triggerRef?: Ref<HTMLButtonElement>; tone?: NonNullable<LedgerRowWarning["tone"]>;
 }) {
   if (count < 1) return null;
   return <button aria-controls={`ledger-warnings-${encodeURIComponent(identity)}`} aria-expanded={open}
     aria-label={`${open ? "Hide" : "Show"} ${count} recorded ${count === 1 ? "warning" : "warnings"} for ${record}, ${profile}`}
-    className={styles.trigger} onClick={event => { event.stopPropagation(); onToggle(); }}
+    className={styles.trigger} data-tone={tone} onClick={event => { event.stopPropagation(); onToggle(); }}
     onKeyDown={event => { if (open && event.key === "Escape") { event.preventDefault(); onToggle(); } }} ref={triggerRef} type="button">
     <span aria-hidden="true" className="material-symbols-outlined">warning</span><span>{count}</span>
   </button>;
@@ -91,7 +98,7 @@ export function LedgerWarningDetailsRow({ colSpan, open, identity, record, profi
         <div className={styles.heading}><h3>{record} · {profile} · {warnings.length} {warnings.length === 1 ? "item needs" : "items need"} review</h3>
           <button className={styles.close} onClick={onClose} type="button">Close</button></div>
         <ul className={styles.list}>{warnings.map((warning, index) => <li key={`${warning.label}-${index}`}>
-          <span><strong>{warning.label}</strong>{warning.message ? <> · {warning.message}</> : null}</span>
+          <span><strong data-tone={warning.tone ?? "warning"}>{warning.label}</strong>{warning.message ? <> · {warning.message}</> : null}</span>
           <button className={styles.action} onClick={() => onReview(warning)} type="button">{warning.actionLabel ?? `Review ${warning.label}`}</button>
         </li>)}</ul>
       </section></div>

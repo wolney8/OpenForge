@@ -1,4 +1,4 @@
-import { Children, Fragment, isValidElement, Suspense, type ReactNode } from "react";
+import { Children, Fragment, isValidElement, cloneElement, Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import styles from "@/components/design-lab-connected.module.css";
 import { DesignLabSelect } from "@/components/design-lab-select";
@@ -34,9 +34,7 @@ export function DesignLedgerToolbar({ ariaLabel, children, className = "", dataP
   enabled?: boolean;
 }) {
   if (!enabled) return <div aria-label={ariaLabel} className={className} data-pd-id={dataPdId} role={ariaLabel ? "toolbar" : undefined}>{children}</div>;
-  const flattened = (items: ReactNode): ReactNode[] => Children.toArray(items).flatMap(item =>
-    isValidElement(item) && item.type === Fragment ? flattenedToolbarChildren(item.props as { children: ReactNode }) : [item]);
-  const controls = flattened(children);
+  const controls = flattenedToolbarChildren(children);
   const isSearchOrSelect = (item: ReactNode) => isValidElement(item) && (item.type === DesignLedgerSearch || item.type === DesignLabSelect);
   return <div aria-label={ariaLabel} className={`${controlStyles.toolbar} ${className}`.trim()} data-pd-id={dataPdId} role={ariaLabel ? "toolbar" : undefined}>
     <div className={controlStyles.searchRow}>{controls.filter(isSearchOrSelect)}</div>
@@ -44,9 +42,14 @@ export function DesignLedgerToolbar({ ariaLabel, children, className = "", dataP
   </div>;
 }
 
-function flattenedToolbarChildren(fragment: { children: ReactNode }): ReactNode[] {
-  return Children.toArray(fragment.children).flatMap(item => isValidElement(item) && item.type === Fragment
-    ? flattenedToolbarChildren(item.props as { children: ReactNode }) : [item]);
+function flattenedToolbarChildren(children: ReactNode, parentKey = "toolbar"): ReactNode[] {
+  return Children.toArray(children).flatMap((item, index) => {
+    const key = `${parentKey}/${item && typeof item === "object" && "key" in item && item.key != null ? item.key : index}`;
+    if (isValidElement(item) && item.type === Fragment) {
+      return flattenedToolbarChildren((item.props as { children: ReactNode }).children, key);
+    }
+    return isValidElement(item) ? [cloneElement(item, { key })] : [item];
+  });
 }
 
 /** Compact pagination extension for governed ledgers; Lab control geometry, native page authority. */

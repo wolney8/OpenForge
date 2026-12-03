@@ -1097,6 +1097,7 @@ export function CrossProfileAnalytics({
 
   function selectTab(tab: AnalyticsTab) {
     if (tab === initialTab) {
+      if (visualV2 && initialTab === "reports") window.history.pushState(null, "", `${window.location.pathname}${window.location.search}`);
       setActiveTab(tab);
       return;
     }
@@ -1115,8 +1116,27 @@ export function CrossProfileAnalytics({
       router.push("/reports");
       return;
     }
+    if (visualV2 && (tab === "fees" || tab === "exposure")) {
+      if (initialTab === "reports") {
+        window.history.pushState(null, "", `${window.location.pathname}${window.location.search}#${tab}`);
+        setActiveTab(tab);
+      } else {
+        beginRouteTransition();
+        router.push(`/reports#${tab}`);
+      }
+      return;
+    }
     setActiveTab(tab);
   }
+
+  useEffect(() => {
+    if (!visualV2 || initialTab !== "reports") return;
+    const sync = () => setActiveTab(window.location.hash === "#fees" ? "fees" : window.location.hash === "#exposure" ? "exposure" : "reports");
+    sync();
+    window.addEventListener("hashchange", sync);
+    window.addEventListener("popstate", sync);
+    return () => { window.removeEventListener("hashchange", sync); window.removeEventListener("popstate", sync); };
+  }, [initialTab, visualV2]);
 
   function handleTabKeyDown(event: React.KeyboardEvent<HTMLButtonElement>, tab: AnalyticsTab) {
     const currentIndex = analyticsTabs.findIndex((item) => item.id === tab);
@@ -1272,8 +1292,9 @@ export function CrossProfileAnalytics({
       aria-label={visualV2 && activeTab === "profiles" ? "Profile management" : undefined}
       aria-labelledby={visualV2 && activeTab === "profiles" ? undefined : "combined-analytics-title"}
     >
-      <DesignPageHead dataPdId={activeTab === "reports" ? "reports.page-head" : activeTab === "profiles" ? "profiles.page-head" : "position.page-head"} enabled={visualV2 && (activeTab === "performance" || activeTab === "reports" || activeTab === "profiles")}>
-      {visualV2 && (activeTab === "performance" || activeTab === "reports" || activeTab === "profiles") ? <div><h1 id="combined-analytics-title">{activeTab === "reports" ? "Reports" : activeTab === "profiles" ? "Profiles" : "Position"}</h1>{activeTab === "performance" ? <p>Position, tasks and the next decision.</p> : null}</div> : null}
+      <DesignPageHead dataPdId={activeTab === "profiles" ? "profiles.page-head" : activeTab === "performance" ? "position.page-head" : "reports.page-head"} enabled={visualV2}>
+      {visualV2 ? <div><h1 id="combined-analytics-title">{activeTab === "reports" ? "Reports" : activeTab === "profiles" ? "Profiles" : activeTab === "performance" ? "Position" : activeTab === "fees" ? "Fees" : "Exposure"}</h1>{activeTab === "performance" ? <p>Position, tasks and the next decision.</p> : null}</div> : null}
+      {visualV2 && initialTab === "reports" ? <div className={designPageHeadClasses.actions}><DesignLabSelect dataPdId="reports.section" label="Report section" value={activeTab} options={[{ value: "reports", label: "Formal Reports" }, { value: "exposure", label: "Exposure" }, { value: "fees", label: "Fees" }]} onChange={value => selectTab(value as AnalyticsTab)} /></div> : null}
       {visualV2 && activeTab === "profiles" ? <div className={designPageHeadClasses.actions}><DesignLabSelect dataPdId="profiles.selected-range" label="Selected Range" onChange={value => void changeSelectedRange(value as DatePreset)} options={getDatePresetOptions().map(value => ({ value, label: value }))} value={preset} /></div> : null}
       <DesignManagementDetail className={designManagementClasses.headDetail} dataPdId="profiles.directory.filters" enabled={visualV2 && activeTab === "profiles"} label="Directory filters and reporting range">
       <div
@@ -1529,6 +1550,8 @@ export function CrossProfileAnalytics({
               <nav aria-label="Position shortcuts">
                 <DesignPositionShortcut href={requestedGlobalProfile ? `/profiles/${encodeURIComponent(requestedGlobalProfile)}/tracker/sportsbook-bets` : "/tracker/sportsbook-bets"} icon="sports_soccer" label="Record and settle a bet" />
                 <DesignPositionShortcut href={scopedGlobalHref("/reports", requestedGlobalProfile)} icon="monitoring" label="Review performance" />
+                <DesignPositionShortcut href={`${scopedGlobalHref("/reports", requestedGlobalProfile)}#exposure`} icon="query_stats" label="Review exposure" />
+                <DesignPositionShortcut href={`${scopedGlobalHref("/reports", requestedGlobalProfile)}#fees`} icon="account_balance" label="Review fees" />
                 <DesignPositionShortcut href={requestedGlobalProfile ? `/profiles/${encodeURIComponent(requestedGlobalProfile)}/tracker/free-bets` : "/tracker/free-bets"} icon="redeem" label="Inspect linked Free Bets" />
               </nav>
             </DesignPositionSurface>
@@ -1545,13 +1568,13 @@ export function CrossProfileAnalytics({
         </section>
       ) : null}
 
-      {visualV2 && activeTab === "profiles" ? null : analyticsNavigation}
+      {!visualV2 ? analyticsNavigation : null}
 
       {!isLoading || activeTab === "fees" || activeTab === "exposure" ? (
         <>
           {activeTab === "fees" ? (
             <section
-              aria-labelledby="analytics-tab-fees"
+              aria-labelledby={visualV2 ? "combined-analytics-title" : "analytics-tab-fees"}
               className="analytics-tab-panel stack fee-centre"
               data-pd-id="fees.panel"
               id="analytics-panel-fees"
@@ -1669,7 +1692,7 @@ export function CrossProfileAnalytics({
 
           {activeTab === "exposure" ? (
             <section
-              aria-labelledby="analytics-tab-exposure"
+              aria-labelledby={visualV2 ? "combined-analytics-title" : "analytics-tab-exposure"}
               className="analytics-tab-panel stack"
               id="analytics-panel-exposure"
               role="tabpanel"
@@ -1727,7 +1750,7 @@ export function CrossProfileAnalytics({
 
           {activeTab === "performance" ? (
           <section
-            aria-labelledby="analytics-tab-performance"
+            aria-labelledby={visualV2 ? "combined-analytics-title" : "analytics-tab-performance"}
             className="analytics-tab-panel stack"
             id="analytics-panel-performance"
             role="tabpanel"
@@ -1830,7 +1853,7 @@ export function CrossProfileAnalytics({
 
           {activeTab === "reports" ? (
           <section
-            aria-labelledby="analytics-tab-reports"
+            aria-labelledby={visualV2 ? "combined-analytics-title" : "analytics-tab-reports"}
             className="analytics-tab-panel stack"
             id="analytics-panel-reports"
             role="tabpanel"
@@ -2060,7 +2083,7 @@ export function CrossProfileAnalytics({
         {visualV2 ? <DesignManagementDetail dataPdId="profiles.performance-history" enabled label="Profile performance and balance history">{profileOverview}</DesignManagementDetail> : null}
       </section>
       ) : null}
-      {visualV2 && activeTab === "profiles" ? analyticsNavigation : null}
+      {!visualV2 && activeTab === "profiles" ? analyticsNavigation : null}
 
       {feeReportQueue ? (
         <FeeReportReviewQueueDialog

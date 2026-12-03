@@ -4,6 +4,8 @@ import { presentLedgerCell } from "@/lib/combined-ledger-source";
 import { getSportsbookIssueBadges } from "@/lib/sportsbook-table-workflow";
 import { getCasinoOperationalIssueBadges } from "@/lib/operational-actions";
 import { accountAttentionReasons, displayedExtraPlaceIssueReasons, getCashAdjustmentIssueBadges, getFreeBetIssueBadges } from "@/lib/ledger-operational-issues";
+import type { LedgerRowWarning } from "@/components/ledger-row-warnings";
+import { activeLedgerStatusFilter, isActiveLedgerStatus } from "@/lib/ledger-status-filter";
 
 export type CombinedLedgerFilter = { key: string; label: string };
 
@@ -74,15 +76,21 @@ export function combinedIssueLabels(module: CombinedLedgerModule, row: LedgerSou
   return displayedExtraPlaceIssueReasons(row as unknown as Parameters<typeof displayedExtraPlaceIssueReasons>[0], now);
 }
 
-/** Reuse the native Sportsbook source review severity; never infer it from row text. */
-export function combinedIssueTone(module: CombinedLedgerModule, row: LedgerSourceRecord, now = Date.now()): "danger" | "warning" | null {
-  if (module === "sportsbook-bets") {
-    if (!hasStringFields(row, ["status", "result", "date_settled", "partial_lay_reminder_state"]) || typeof row.is_overdue !== "boolean") return null;
-    const issues = getSportsbookIssueBadges(row as unknown as Parameters<typeof getSportsbookIssueBadges>[0], now);
-    return issues.some(issue => issue.tone === "danger") ? "danger" : issues.length ? "warning" : null;
-  }
+/** Keep the native per-issue severity instead of deriving colour from a row count. */
+export function combinedIssueWarnings(module: CombinedLedgerModule, row: LedgerSourceRecord, now = Date.now()): LedgerRowWarning[] | null {
   const labels = combinedIssueLabels(module, row, now);
-  return labels?.length ? "warning" : null;
+  if (labels === null) return null;
+  if (module === "sportsbook-bets") return getSportsbookIssueBadges(row as unknown as Parameters<typeof getSportsbookIssueBadges>[0], now);
+  if (module === "free-bets") return getFreeBetIssueBadges(row as unknown as Parameters<typeof getFreeBetIssueBadges>[0], now);
+  if (module === "casino-offers") return getCasinoOperationalIssueBadges(row as unknown as Parameters<typeof getCasinoOperationalIssueBadges>[0]);
+  if (module === "cash-adjustments") return getCashAdjustmentIssueBadges(row as unknown as Parameters<typeof getCashAdjustmentIssueBadges>[0]);
+  return labels.map(label => ({ label, tone: /^(result needed|outcome needed)$/i.test(label) ? "danger" : "warning" }));
+}
+
+/** Reuse each ledger's source review severity; never infer it from warning count or row text. */
+export function combinedIssueTone(module: CombinedLedgerModule, row: LedgerSourceRecord, now = Date.now()): "danger" | "warning" | null {
+  const issues = combinedIssueWarnings(module, row, now);
+  return issues?.some(issue => issue.tone === "danger") ? "danger" : issues?.length ? "warning" : null;
 }
 
 export function combinedFilterValue(module: CombinedLedgerModule, row: LedgerSourceRecord, key: string): string {
@@ -105,6 +113,7 @@ export function matchesCombinedLedgerFilters(module: CombinedLedgerModule, row: 
   return combinedLedgerFilters[module].every(filter => {
     const value = selected[filter.key];
     if (!value) return true;
+    if (filter.key === "status" && value === activeLedgerStatusFilter) return isActiveLedgerStatus(module, String(row.status ?? ""));
     if (filter.key === "issue_type") {
       const labels = combinedIssueLabels(module, row);
       return labels !== null && (value === "All issues" ? labels.length > 0 : labels.includes(value));

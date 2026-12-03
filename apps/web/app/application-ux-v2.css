@@ -262,8 +262,11 @@ html[data-ux-shell="v2"] .ux-v2-main .is-progress-replaying::after { display: no
 .ux-v2-main [data-pd-id="position.profile-table"] { margin-top: 1rem; }
 .ux-v2-main [data-pd-id="position.profile-table"] .field-hint { margin: .85rem 0 0; }
 .ux-v2-main .v2-position-table { max-width: 100%; overflow-x: auto; }
-.ux-v2-main .v2-position-table table { width: 100%; min-width: 980px; border-collapse: collapse; }
+.ux-v2-main .v2-position-table table { width: 100%; min-width: 980px; table-layout: fixed; border-collapse: collapse; }
 .ux-v2-main .v2-position-table th, .ux-v2-main .v2-position-table td { padding: .8rem .65rem; border-bottom: 1px solid var(--outline); text-align: left; vertical-align: top; }
+.ux-v2-main .v2-position-table tr > :first-child { width: 18%; min-width: 0; box-sizing: border-box; overflow: hidden; overflow-wrap: anywhere; }
+.ux-v2-main .v2-position-table tbody th { background: var(--surface-strong); }
+.ux-v2-main .v2-position-table tbody th strong { display: block; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .ux-v2-main .v2-position-table thead { background: var(--surface-container); }
 .ux-v2-main .v2-position-table thead th { font-size: .82rem; }
 .ux-v2-main .v2-position-table tbody th small { display: block; color: var(--muted); font-weight: 400; }

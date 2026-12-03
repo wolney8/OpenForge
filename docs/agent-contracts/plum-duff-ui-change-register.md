@@ -1,5 +1,18 @@
 # Plum Duff UI Change Register
 
+## 3 December ledger rollout regression batch — #118
+
+| ID | Area and requested outcome | Status |
+| --- | --- | --- |
+| PD-FIX-690 | Position long Profile names stay inside their sticky column through scrolling; remove the redundant bottom analytics tabs and preserve Profiles, Performance, Exposure, Fees and Formal Reports through current navigation. Check Today separately. | COMPLETE (engineering) — long synthetic name fits at 2048 dark, 1440 light and 390 dark after scroll. V2 Position strip removed; current shortcuts and Reports section/deep links reach Exposure, Fees and Formal Reports; Profiles remains in the shell. Today scroll checked independently. |
+| PD-FIX-691 | Owned and combined ledger sticky first cells share complete-row normal, hover, warning and selected paint; selected outline has equal thickness without weakening active-cell focus. | COMPLETE (engineering) — shared cell paint now matches adjacent cells at normal, hover and selected states; the outer 2px selection edge and separate warning stripe remain visible. Populated combined Sportsbook browser check and owned/combined spreadsheet regressions passed. |
+| PD-FIX-692 | Value uses plain aligned signed financial text; remove legacy activity glyphs; keep lifecycle Status/filter distinct from warning severity; collapsed warning shows only icon/count, and expanded labels use per-issue severity with red > yellow > orange aggregation. | COMPLETE (engineering) — V2 Value pill/icon hidden, legacy flag-OFF component retained; explicit active-only Status option leaves default All statuses unchanged. Shared warnings use native issue tones; source-predicate priority and populated expanded-panel checks passed. |
+| PD-FIX-693 | Reproduce and resolve the six reported site errors where available, beginning with duplicate React key `.0` in `DesignLedgerToolbar`; do not suppress console or dev overlay. | NEEDS VERIFICATION — pre-fix isolated owned Sportsbook emitted 16 duplicate `.0`/`.1` key errors; stable nested toolbar keys removed them. Post-fix console clean across Position, Today, Reports and all twelve ledgers. Five other distinct reported errors were not observable or individually identifiable in the authorised synthetic session; no console/overlay suppression was added. |
+
+This batch preserves the deployed saved-view authority, native grid commands, owner data and API 8010. The separate Extra Place custom-range difference remains open.
+
+Executed source checks: `pd-fix-690-693.spec.ts` 3/3, affected warning/saved-view/anchored-control browser suite 54/54, spreadsheet/six-ledger V2 21 passed with six expected flag-OFF skips, web units 779/779, typecheck and production build passed. Changed-source lint: zero errors, ten retained warnings in unchanged portions of financial editors. The independent rollback result is recorded below when run from the checkpointed source. Synthetic browser captures and recordings remain private.
+
 ## 3 December shared ledger controls adoption — #118
 
 | ID | Area and approved outcome | Status |

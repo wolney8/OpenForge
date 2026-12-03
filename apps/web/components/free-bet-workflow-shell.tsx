@@ -1,5 +1,8 @@
 "use client";
 
+import { activeLedgerStatusFilter, activeLedgerStatusOption, isActiveLedgerStatus } from "@/lib/ledger-status-filter";
+
+
 import { LedgerControlOverlay } from "@/components/ledger-control-overlay";
 import { LedgerCompactDate } from "@/components/ledger-compact-date";
 import { ledgerDateSortValue } from "@/lib/ledger-compact-date";
@@ -59,7 +62,7 @@ import { DesignLedgerRowActions } from "@/components/design-ledger-row-actions";
 import { LedgerViewContext } from "@/components/ledger-view-context";
 import { LedgerPagination } from "@/components/ledger-pagination";
 import { LedgerTableScroll } from "@/components/ledger-table-scroll";
-import { LedgerWarningContextNotice, LedgerWarningDetailsRow, LedgerWarningTrigger, useLedgerWarningExpansion, useLedgerWarningReturnFocus } from "@/components/ledger-row-warnings";
+import { highestLedgerWarningTone, LedgerWarningContextNotice, LedgerWarningDetailsRow, LedgerWarningTrigger, useLedgerWarningExpansion, useLedgerWarningReturnFocus } from "@/components/ledger-row-warnings";
 import { ledgerWarningPresentation, ledgerWarningTarget, type LedgerWarningTarget } from "@/lib/ledger-warning-target";
 import { ledgerCellDecision } from "@/lib/ledger-cell-capabilities";
 import { LedgerFloatingCellEditor, useLedgerCellEditor, type LedgerCellSession } from "@/components/ledger-floating-cell-editor";
@@ -2585,7 +2588,7 @@ export function FreeBetWorkflowShell({
       ) {
         return false;
       }
-      if (tableFilters.status && row.status !== tableFilters.status) {
+      if (tableFilters.status && (tableFilters.status === activeLedgerStatusFilter ? !isActiveLedgerStatus("free-bets", row.status) : row.status !== tableFilters.status)) {
         return false;
       }
       if (!getFreeBetIssueFilterMatch(row, tableFilters.issue_type)) {
@@ -3482,7 +3485,7 @@ export function FreeBetWorkflowShell({
           <DesignLedgerSearch dataPdId="free-bets.toolbar.search" label="Search free-bet rows" onChange={event => { setQuery(event.target.value); setCurrentPage(1); }} placeholder="Search free-bet rows" value={query} />
           {!visualV2 ? <LedgerAddRowButton label="Add free-bet row" onClick={() => void startNewRow()} /> : null}
           {visualV2 ? <>
-            <DesignLabSelect compact dataPdId="free-bets.toolbar.status-filter" label="Status Filter" onChange={status => updateTableFilter("status", status)} options={[{ value: "", label: "All statuses" }, ...freeBetFilterOptions.statuses.map(value => ({ value, label: value }))]} value={tableFilters.status} />
+            <DesignLabSelect compact dataPdId="free-bets.toolbar.status-filter" label="Status Filter" onChange={status => updateTableFilter("status", status)} options={[{ value: "", label: "All statuses" }, ...activeLedgerStatusOption("free-bets"), ...freeBetFilterOptions.statuses.map(value => ({ value, label: value }))]} value={tableFilters.status} />
             <DesignLedgerToolbarAction dataPdId="free-bets.toolbar.filter" onClick={() => { setFilterDialogView("filters"); setIsFilterModalOpen(true); }}>Filters</DesignLedgerToolbarAction>
           </> : <div className="table-filter-button-wrap">
             <button
@@ -3713,7 +3716,7 @@ export function FreeBetWorkflowShell({
                                   ))}
                                 </div>
                               ) : null}
-                              {visualV2 && column.key === "date_settled" ? <div className="ledger-warning-date">{renderTableCell(row, column)}{!sourceRow ? <span aria-label="Warning classification unavailable" className="ledger-warning-unavailable">?</span> : <LedgerWarningTrigger identity={`${profileId}:${rowId}`} count={rowIssueBadges.length} open={warningRows.expandedId === rowId} record={String(row.offer_name || rowId)} profile={profileName ?? profileId} onToggle={() => warningRows.toggle(rowId)} triggerRef={warningRows.triggerRef(rowId)} />}</div> : renderTableCell(row, column)}
+                              {visualV2 && column.key === "date_settled" ? <div className="ledger-warning-date">{renderTableCell(row, column)}{!sourceRow ? <span aria-label="Warning classification unavailable" className="ledger-warning-unavailable">?</span> : <LedgerWarningTrigger identity={`${profileId}:${rowId}`} count={rowIssueBadges.length} tone={highestLedgerWarningTone(rowIssueBadges)} open={warningRows.expandedId === rowId} record={String(row.offer_name || rowId)} profile={profileName ?? profileId} onToggle={() => warningRows.toggle(rowId)} triggerRef={warningRows.triggerRef(rowId)} />}</div> : renderTableCell(row, column)}
                             </td>
                           ))}
                         </FinancialValueReplayRow>

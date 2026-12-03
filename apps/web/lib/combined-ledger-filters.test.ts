@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { combinedFilterOptions, combinedFilterValue, combinedIssueLabels, combinedLedgerFilters, matchesCombinedLedgerFilters } from "./combined-ledger-filters";
+import { combinedFilterOptions, combinedFilterValue, combinedIssueLabels, combinedIssueWarnings, combinedLedgerFilters, matchesCombinedLedgerFilters } from "./combined-ledger-filters";
+import { highestLedgerWarningTone } from "../components/ledger-row-warnings";
+import { activeLedgerStatusFilter } from "./ledger-status-filter";
 import type { CombinedLedgerModule } from "./profile-scope";
 
 describe("combined source-field filters", () => {
@@ -29,5 +31,23 @@ describe("combined source-field filters", () => {
     expect(matchesCombinedLedgerFilters("sportsbook-bets", pending, { issue_type: "Outcome Needed" })).toBe(true);
     expect(combinedIssueLabels("sportsbook-bets", missing)).toBeNull();
     expect(matchesCombinedLedgerFilters("sportsbook-bets", missing, { issue_type: "All issues" })).toBe(false);
+  });
+
+  it("keeps one red warning above any number of yellow or orange warnings", () => {
+    expect(highestLedgerWarningTone([{ tone: "orange" }, { tone: "orange" }, { tone: "orange" }, { tone: "orange" }, { tone: "warning" }])).toBe("warning");
+    expect(highestLedgerWarningTone([{ tone: "warning" }, { tone: "warning" }, { tone: "danger" }])).toBe("danger");
+    const row = { profile_id: "profile-a", status: "Placed", result: "Pending", date_settled: "2026-11-01", is_overdue: true, partial_lay_reminder_state: "Not Set", partial_lay_reminder_due_at: null };
+    expect(combinedIssueWarnings("sportsbook-bets", row)?.find(issue => issue.label === "Outcome Needed")?.tone).toBe("danger");
+  });
+
+  it("offers an explicit active-only lifecycle filter without changing All statuses", () => {
+    const draft = { profile_id: "profile-a", status: "Prospecting" };
+    const placed = { profile_id: "profile-a", status: "Placed" };
+    const settled = { profile_id: "profile-a", status: "Settled" };
+    expect(matchesCombinedLedgerFilters("sportsbook-bets", settled, {})).toBe(true);
+    expect(matchesCombinedLedgerFilters("sportsbook-bets", draft, { status: activeLedgerStatusFilter })).toBe(true);
+    expect(matchesCombinedLedgerFilters("sportsbook-bets", placed, { status: activeLedgerStatusFilter })).toBe(true);
+    expect(matchesCombinedLedgerFilters("sportsbook-bets", settled, { status: activeLedgerStatusFilter })).toBe(false);
+    expect(matchesCombinedLedgerFilters("free-bets", { profile_id: "profile-a", status: "Converted" }, { status: activeLedgerStatusFilter })).toBe(false);
   });
 });

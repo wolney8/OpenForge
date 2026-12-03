@@ -1,6 +1,10 @@
 .trigger{display:inline-flex;align-items:center;justify-content:center;gap:3px;min-width:36px;min-height:36px;padding:4px 7px;border:1px solid var(--outline-strong);border-radius:8px;background:var(--bg-muted);color:var(--warning);font:inherit;font-weight:800;vertical-align:middle}
 .trigger :global(.material-symbols-outlined){font-size:18px}
 .trigger:focus-visible,.action:focus-visible,.close:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.trigger[data-tone="danger"],.list strong[data-tone="danger"]{color:var(--danger)}
+.trigger[data-tone="warning"],.list strong[data-tone="warning"]{color:var(--warning)}
+.trigger[data-tone="orange"],.list strong[data-tone="orange"]{color:var(--caution,#d8872e)}
+.trigger[data-tone="info"],.list strong[data-tone="info"]{color:var(--muted)}
 .detailRow{border:0}
 .detailRow>td{padding:0!important;border:0!important;background:var(--surface-strong)!important}
 .motion{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .22s ease,opacity .18s ease;pointer-events:none}

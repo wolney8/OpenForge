@@ -1,5 +1,8 @@
 "use client";
 
+import { activeLedgerStatusFilter, activeLedgerStatusOption, isActiveLedgerStatus } from "@/lib/ledger-status-filter";
+
+
 import { LedgerControlOverlay } from "@/components/ledger-control-overlay";
 import { LedgerCompactDate } from "@/components/ledger-compact-date";
 import { ledgerDateSortValue } from "@/lib/ledger-compact-date";
@@ -46,7 +49,7 @@ import { LedgerViewContext } from "@/components/ledger-view-context";
 import { LedgerPagination } from "@/components/ledger-pagination";
 import { LedgerQuickActions, type LedgerQuickAction } from "@/components/ledger-quick-actions";
 import { LedgerTableScroll } from "@/components/ledger-table-scroll";
-import { LedgerWarningContextNotice, LedgerWarningDetailsRow, LedgerWarningTrigger, useLedgerWarningExpansion, useLedgerWarningReturnFocus } from "@/components/ledger-row-warnings";
+import { highestLedgerWarningTone, LedgerWarningContextNotice, LedgerWarningDetailsRow, LedgerWarningTrigger, useLedgerWarningExpansion, useLedgerWarningReturnFocus } from "@/components/ledger-row-warnings";
 import { ledgerWarningPresentation, ledgerWarningTarget, type LedgerWarningTarget } from "@/lib/ledger-warning-target";
 import { ledgerCellDecision } from "@/lib/ledger-cell-capabilities";
 import { LedgerFloatingCellEditor, useLedgerCellEditor, type LedgerCellSession } from "@/components/ledger-floating-cell-editor";
@@ -3088,7 +3091,7 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
       if (tableFilters.offer_type && row.offer_type !== tableFilters.offer_type) {
         return false;
       }
-      if (tableFilters.status && row.status !== tableFilters.status) {
+      if (tableFilters.status && (tableFilters.status === activeLedgerStatusFilter ? !isActiveLedgerStatus("casino-offers", row.status) : row.status !== tableFilters.status)) {
         return false;
       }
       if (tableFilters.result && row.result !== tableFilters.result) {
@@ -3789,7 +3792,7 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
           </button> : null}
           {!visualV2 ? <LedgerAddRowButton label="Add casino row" onClick={() => void startNewRow()} /> : null}
           {visualV2 ? <>
-            <DesignLabSelect compact dataPdId="casino-offers.toolbar.status-filter" label="Status Filter" onChange={status => updateTableFilter("status", status)} options={[{ value: "", label: "All statuses" }, ...casinoFilterOptions.statuses.map(value => ({ value, label: value }))]} value={tableFilters.status} />
+            <DesignLabSelect compact dataPdId="casino-offers.toolbar.status-filter" label="Status Filter" onChange={status => updateTableFilter("status", status)} options={[{ value: "", label: "All statuses" }, ...activeLedgerStatusOption("casino-offers"), ...casinoFilterOptions.statuses.map(value => ({ value, label: value }))]} value={tableFilters.status} />
             <DesignLedgerToolbarAction dataPdId="casino-offers.toolbar.filter" onClick={() => { setFilterDialogView("filters"); setIsFilterModalOpen(true); }}>Filters</DesignLedgerToolbarAction>
           </> : <div className="table-filter-button-wrap">
             <button aria-label="Open casino-offer filter and column controls" className={`icon-button table-filter-button${hasActiveTableControls ? " has-active-table-controls" : ""}`} onClick={() => setIsFilterModalOpen(true)} title="Filter and columns" type="button"><svg aria-hidden="true" className="table-filter-icon" fill="none" viewBox="0 0 24 24"><path d="M4 6h16l-6.5 7.3v4.9l-3 1.8v-6.7L4 6Z" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" /></svg>{hasActiveTableControls ? <span aria-label={`${activeTableControlCount} active table controls`} className="table-filter-badge">{activeTableControlCount > 9 ? "9+" : activeTableControlCount}</span> : null}</button>
@@ -3957,7 +3960,7 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
                                   ))}
                                 </div>
                               ) : null}
-                              {visualV2 && column.key === "date_settling" ? <div className="ledger-warning-date">{renderTableCell(row, column)}{!sourceRow ? <span aria-label="Warning classification unavailable" className="ledger-warning-unavailable">?</span> : <LedgerWarningTrigger identity={`${profileId}:${rowId}`} count={rowIssueBadges.length} open={warningRows.expandedId === rowId} record={String(row.offer_name || rowId)} profile={profileName ?? profileId} onToggle={() => warningRows.toggle(rowId)} triggerRef={warningRows.triggerRef(rowId)} />}</div> : renderTableCell(row, column)}
+                              {visualV2 && column.key === "date_settling" ? <div className="ledger-warning-date">{renderTableCell(row, column)}{!sourceRow ? <span aria-label="Warning classification unavailable" className="ledger-warning-unavailable">?</span> : <LedgerWarningTrigger identity={`${profileId}:${rowId}`} count={rowIssueBadges.length} tone={highestLedgerWarningTone(rowIssueBadges)} open={warningRows.expandedId === rowId} record={String(row.offer_name || rowId)} profile={profileName ?? profileId} onToggle={() => warningRows.toggle(rowId)} triggerRef={warningRows.triggerRef(rowId)} />}</div> : renderTableCell(row, column)}
                             </td>
                           ))}
                         </FinancialValueReplayRow>

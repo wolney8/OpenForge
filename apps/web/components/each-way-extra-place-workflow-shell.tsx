@@ -1,5 +1,8 @@
 "use client";
 
+import { activeLedgerStatusFilter, activeLedgerStatusOption, isActiveLedgerStatus } from "@/lib/ledger-status-filter";
+
+
 import { Children, Fragment, isValidElement, type ReactNode, type Dispatch, type RefObject, type SetStateAction, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FinancialValue, FinancialValueReplayGroup } from "@/components/financial-value";
@@ -33,7 +36,7 @@ import { DesignLedgerRowActions } from "@/components/design-ledger-row-actions";
 import { LedgerViewContext } from "@/components/ledger-view-context";
 import { LedgerPagination } from "@/components/ledger-pagination";
 import { LedgerTableScroll } from "@/components/ledger-table-scroll";
-import { LedgerWarningContextNotice, LedgerWarningDetailsRow, LedgerWarningTrigger, useLedgerWarningExpansion, useLedgerWarningReturnFocus } from "@/components/ledger-row-warnings";
+import { highestLedgerWarningTone, LedgerWarningContextNotice, LedgerWarningDetailsRow, LedgerWarningTrigger, useLedgerWarningExpansion, useLedgerWarningReturnFocus } from "@/components/ledger-row-warnings";
 import { ledgerWarningPresentation, ledgerWarningTarget, type LedgerWarningTarget } from "@/lib/ledger-warning-target";
 import { ledgerCellDecision } from "@/lib/ledger-cell-capabilities";
 import { extraPlaceWorkbenchEntry } from "@/lib/ledger-workbench-entry";
@@ -966,7 +969,7 @@ export function EachWayExtraPlaceWorkflowShell({
       row.place_exchange !== tableFilters.place_exchange
     )
       return false;
-    if (tableFilters.status && row.status !== tableFilters.status) return false;
+    if (tableFilters.status && (tableFilters.status === activeLedgerStatusFilter ? !isActiveLedgerStatus("each-way-extra-places", row.status) : row.status !== tableFilters.status)) return false;
     if (tableFilters.result && row.result !== tableFilters.result) return false;
     if (tableFilters.issue_type === "all-issues" && !extraPlaceHasIssue(row))
       return false;
@@ -1146,7 +1149,7 @@ export function EachWayExtraPlaceWorkflowShell({
       <DesignLedgerScreen actions={visualV2 ? <div className={designLedgerClasses.actionRow}><DesignLedgerToolbarAction dataPdId="extra-place.toolbar.open-selected" disabled={!paginatedRows.some(row => row.each_way_extra_place_id === selectedGridRowId)} onClick={() => { const row = paginatedRows.find(item => item.each_way_extra_place_id === selectedGridRowId); if (row) openRow(row); }}>Open Extra Place Workbench</DesignLedgerToolbarAction><DesignLedgerPrimaryAction dataPdId="extra-place.toolbar.add-row" onClick={openNew}>Add Extra Place</DesignLedgerPrimaryAction></div> : null} dataPdId="extra-place.design-screen" description={`${pageableRows.length} of ${tableRows.length} rows · ${activeTableControlCount ? `${activeTableControlCount} active table controls` : query.trim() ? "Search active" : "No filters"} · Current Profile`} enabled={visualV2} title="Extra Place">
       <DesignLedgerToolbar ariaLabel="Extra Place controls" className={visualV2 ? "" : "sportsbook-review-bar"} enabled={visualV2}>
         <DesignLedgerSearch dataPdId="extra-place.toolbar.search" label="Search Extra Place rows" onChange={event => { setQuery(event.target.value); setCurrentPage(1); }} placeholder="Search Extra Place rows" value={query} />
-        {visualV2 ? <><DesignLabSelect dataPdId="extra-place.toolbar.view" label="View" value={tableFilters.view} options={[{ value: "recent", label: "Recent" }, { value: "issues", label: "Issues" }, { value: "all", label: "All" }]} onChange={value => { setTableFilters(current => ({ ...current, view: value as ExtraPlaceTableFilters["view"] })); setCurrentPage(1); }} compact /><DesignLabSelect compact dataPdId="extra-place.toolbar.status-filter" label="Status Filter" onChange={value => { setTableFilters(current => ({ ...current, status: value })); setCurrentPage(1); }} options={[{ value: "", label: "All statuses" }, ...extraPlaceFilterOptions.statuses.map(value => ({ value, label: value }))]} value={tableFilters.status} /><DesignLedgerToolbarAction dataPdId="extra-place.toolbar.filter" onClick={() => { setFilterDialogView("filters"); setIsFilterModalOpen(true); }}>Filters</DesignLedgerToolbarAction></> : null}
+        {visualV2 ? <><DesignLabSelect dataPdId="extra-place.toolbar.view" label="View" value={tableFilters.view} options={[{ value: "recent", label: "Recent" }, { value: "issues", label: "Issues" }, { value: "all", label: "All" }]} onChange={value => { setTableFilters(current => ({ ...current, view: value as ExtraPlaceTableFilters["view"] })); setCurrentPage(1); }} compact /><DesignLabSelect compact dataPdId="extra-place.toolbar.status-filter" label="Status Filter" onChange={value => { setTableFilters(current => ({ ...current, status: value })); setCurrentPage(1); }} options={[{ value: "", label: "All statuses" }, ...activeLedgerStatusOption("each-way-extra-places"), ...extraPlaceFilterOptions.statuses.map(value => ({ value, label: value }))]} value={tableFilters.status} /><DesignLedgerToolbarAction dataPdId="extra-place.toolbar.filter" onClick={() => { setFilterDialogView("filters"); setIsFilterModalOpen(true); }}>Filters</DesignLedgerToolbarAction></> : null}
         {!visualV2 ? <div className="extra-place-toolbar-actions">
           <LedgerAddRowButton label="Add Extra Place row" onClick={openNew} />
           <span className="table-filter-button-wrap">
@@ -2000,7 +2003,7 @@ function ExtraPlaceTable({
               visibleColumns={visibleColumns}
               columnOrder={columnOrder}
             />
-            {visualV2 ? <LedgerWarningDetailsRow identity={row.each_way_extra_place_id} colSpan={activeColumns.length} open={warningRows.expandedId === row.each_way_extra_place_id} record={row.runner || row.race || row.each_way_extra_place_id} profile={profileName} warnings={displayedExtraPlaceIssues(row, currentTime).map(label => ledgerWarningPresentation("each-way-extra-places", label))} onClose={() => warningRows.close(row.each_way_extra_place_id)} onReview={warning => onWarning(row, warning.label)} /> : null}
+            {visualV2 ? <LedgerWarningDetailsRow identity={row.each_way_extra_place_id} colSpan={activeColumns.length} open={warningRows.expandedId === row.each_way_extra_place_id} record={row.runner || row.race || row.each_way_extra_place_id} profile={profileName} warnings={displayedExtraPlaceIssues(row, currentTime).map(label => ({ ...ledgerWarningPresentation("each-way-extra-places", label), tone: /^(result needed|outcome needed)$/i.test(label) ? "danger" as const : "warning" as const }))} onClose={() => warningRows.close(row.each_way_extra_place_id)} onReview={warning => onWarning(row, warning.label)} /> : null}
           </Fragment>)}
           {rows.length === 0 ? (
             <tr>
@@ -2103,7 +2106,7 @@ function LedgerRow({
             ) : null}
           </div>
         ) : null)}
-        {visualV2 ? <div className="ledger-warning-date"><LedgerCompactDate value={row.placed_at} fallback="Not recorded" /><LedgerWarningTrigger identity={row.each_way_extra_place_id} count={warningCount} open={warningOpen} record={row.runner || row.race || row.each_way_extra_place_id} profile={profileName} onToggle={onToggleWarnings} triggerRef={warningTriggerRef} /></div> : formatLedgerDateTime(row.placed_at)}
+        {visualV2 ? <div className="ledger-warning-date"><LedgerCompactDate value={row.placed_at} fallback="Not recorded" /><LedgerWarningTrigger identity={row.each_way_extra_place_id} count={warningCount} tone={highestLedgerWarningTone(displayedExtraPlaceIssues(row, currentTime).map(label => ({ tone: /^(result needed|outcome needed)$/i.test(label) ? "danger" : "warning" })))} open={warningOpen} record={row.runner || row.race || row.each_way_extra_place_id} profile={profileName} onToggle={onToggleWarnings} triggerRef={warningTriggerRef} /></div> : formatLedgerDateTime(row.placed_at)}
       </td>
       <td {...cell("runner")}>
         <strong>{row.runner || "Runner needed"}</strong>
