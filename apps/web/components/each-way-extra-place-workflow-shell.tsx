@@ -25,6 +25,7 @@ import { LedgerAddRowButton } from "@/components/ledger-add-row-button";
 import { DesignLedgerSearch } from "@/components/design-ledger-search";
 import { ledgerColumnContracts, ledgerColumnWidths, ledgerHideableColumns } from "@/lib/ledger-column-contracts";
 import { LedgerColumnOrderControls, LedgerSavedViewActions, ledgerOrderedColumns, ledgerSnapshot, reconcileLedgerOrder, useLedgerSavedView } from "@/components/ledger-saved-view";
+import { LedgerControlOverlay } from "@/components/ledger-control-overlay";
 import { DesignLedgerScreen, DesignLedgerToolbar, DesignLedgerToolbarAction, DesignLedgerPrimaryAction, DesignLedgerPagination, DesignPageHead, DesignLedgerNarrowToggle, DesignLedgerMobileRows, designPageHeadClasses, designLedgerClasses } from "@/components/design-ledger-screen";
 import { DesignLabSelect } from "@/components/design-lab-select";
 import { ledgerRangeAnchor } from "@/lib/ledger-range-anchor";
@@ -393,7 +394,7 @@ export function EachWayExtraPlaceWorkflowShell({
   useBodyScrollLock(isAnyDialogOpen);
   useDialogFocusLifecycle(!visualV2 && open && !cellEditor.active, editorRef);
   const filterDialogRef = useRef<HTMLElement>(null);
-  useDialogFocusLifecycle(isFilterModalOpen, filterDialogRef);
+  useDialogFocusLifecycle(!visualV2 && isFilterModalOpen, filterDialogRef);
   const isDirty = useMemo(
     () => JSON.stringify(form) !== JSON.stringify(pristine),
     [form, pristine],
@@ -1185,7 +1186,7 @@ export function EachWayExtraPlaceWorkflowShell({
             ) : null}
           </span>
         </div> : null}
-        {visualV2 ? <><DesignLedgerToolbarAction dataPdId="extra-place.toolbar.columns" onClick={() => { setFilterDialogView("columns"); setIsFilterModalOpen(true); }}>Columns</DesignLedgerToolbarAction><DesignLedgerToolbarAction dataPdId="extra-place.toolbar.restore-columns" onClick={() => { setVisibleColumns(defaultVisibleColumns); setColumnOrder(ledgerColumnContracts["each-way-extra-places"].map(column => column.key)); setColumnWidths({ ...ledgerColumnWidths["each-way-extra-places"] }); }}>Restore Default Columns</DesignLedgerToolbarAction><LedgerSavedViewActions id="extra-place" view={savedView} /></> : null}
+        {visualV2 ? <><DesignLedgerToolbarAction dataPdId="extra-place.toolbar.columns" onClick={() => { setFilterDialogView("columns"); setIsFilterModalOpen(true); }}>Columns</DesignLedgerToolbarAction><LedgerSavedViewActions id="extra-place" view={savedView} /></> : null}
       </DesignLedgerToolbar>
       <div className="extra-place-table-heading-controls">
         <div
@@ -1640,7 +1641,9 @@ export function EachWayExtraPlaceWorkflowShell({
             <ExtraPlaceFilterDialog
               dialogRef={filterDialogRef}
               columnOrder={columnOrder}
+              columnWidths={columnWidths}
               onColumnOrderChange={setColumnOrder}
+              onColumnWidthChange={(key, width) => setColumnWidths(current => ({ ...current, [key]: width }))}
               filters={tableFilters}
               view={filterDialogView}
               visualV2={visualV2}
@@ -1652,6 +1655,7 @@ export function EachWayExtraPlaceWorkflowShell({
                 setTableFilters(emptyTableFilters);
                 setCurrentPage(1);
               }}
+              onRestoreColumns={() => { setVisibleColumns(defaultVisibleColumns); setColumnOrder(ledgerColumnContracts["each-way-extra-places"].map(column => column.key)); setColumnWidths({ ...ledgerColumnWidths["each-way-extra-places"] }); }}
               onClose={() => setIsFilterModalOpen(false)}
               onToggleColumn={(key) =>
                 setVisibleColumns((current) => ({
@@ -1689,12 +1693,15 @@ function Stat({
 function ExtraPlaceFilterDialog({
   dialogRef,
   columnOrder,
+  columnWidths,
   onColumnOrderChange,
+  onColumnWidthChange,
   filters,
   view,
   visualV2,
   onChange,
   onClear,
+  onRestoreColumns,
   onClose,
   onToggleColumn,
   options,
@@ -1702,7 +1709,9 @@ function ExtraPlaceFilterDialog({
 }: {
   dialogRef: RefObject<HTMLElement | null>;
   columnOrder: string[];
+  columnWidths: Record<string, number>;
   onColumnOrderChange: (order: string[]) => void;
+  onColumnWidthChange: (key: string, width: number) => void;
   filters: ExtraPlaceTableFilters;
   view: "filters" | "columns";
   visualV2: boolean;
@@ -1711,6 +1720,7 @@ function ExtraPlaceFilterDialog({
     value: ExtraPlaceTableFilters[TKey],
   ) => void;
   onClear: () => void;
+  onRestoreColumns: () => void;
   onClose: () => void;
   onToggleColumn: (key: ExtraPlaceVisibleColumn) => void;
   options: {
@@ -1736,11 +1746,12 @@ function ExtraPlaceFilterDialog({
     ["rating", "Rating"],
     ["implied_odds", "Implied Odds"],
   ];
+  const visibleKey: Record<string, ExtraPlaceVisibleColumn> = { backOdds: "back_odds", terms: "terms", placeOdds: "place_odds", winLayOdds: "win_lay_odds", winLayStake: "win_lay_stake", winLiability: "win_lay_liability", placeLayOdds: "place_lay_odds", placeLayStake: "place_lay_stake", placeLiability: "place_lay_liability", rating: "rating", impliedOdds: "implied_odds" };
   return (
-    <div className="modal-backdrop modal-backdrop-elevated" onClick={onClose}>
+    <LedgerControlOverlay anchorId={view === "columns" ? "extra-place.toolbar.columns" : "extra-place.toolbar.filter"} label={view === "columns" ? "Columns" : "Filters"} onClose={onClose} visualV2={visualV2}>
       <section
         aria-label={visualV2 && view === "columns" ? "Extra Place column controls" : "Extra Place filter controls"}
-        aria-modal="true"
+        aria-modal={visualV2 ? undefined : "true"}
         className="modal-panel stack extra-place-filter-dialog"
         data-pd-id="extra-place.filter.dialog"
         onClick={(event) => event.stopPropagation()}
@@ -1752,7 +1763,7 @@ function ExtraPlaceFilterDialog({
           }
         }}
         ref={dialogRef}
-        role="dialog"
+        role={visualV2 ? undefined : "dialog"}
         tabIndex={-1}
       >
         <div className="workflow-panel-header">
@@ -1834,11 +1845,13 @@ function ExtraPlaceFilterDialog({
             value={filters.issue_type}
           />
         </div> : null}
-        {(!visualV2 || view === "columns") ? <section
+        {visualV2 && view === "columns" ? <LedgerColumnOrderControls module="each-way-extra-places" order={columnOrder} onChange={onColumnOrderChange} presentation={{ isVisible: key => !visibleKey[key] || visibleColumns[visibleKey[key]], onToggleVisibility: key => { if (visibleKey[key]) onToggleColumn(visibleKey[key]); }, widthOf: key => columnWidths[key] ?? ledgerColumnWidths["each-way-extra-places"][key], onWidthChange: onColumnWidthChange, onRestore: onRestoreColumns, restoreId: "extra-place.toolbar.restore-columns" }} /> : null}
+        {!visualV2 ? <section
           aria-label="Visible columns"
           className="extra-place-filter-columns"
         >
           <strong>Visible columns</strong>
+                  {visualV2 ? <DesignLedgerToolbarAction dataPdId="extra-place.toolbar.restore-columns" onClick={onRestoreColumns}>Restore Default Columns</DesignLedgerToolbarAction> : null}
           <LedgerColumnOrderControls module="each-way-extra-places" order={columnOrder} onChange={onColumnOrderChange} />
           <div className="extra-place-quick-choice-row">
             {columns.map(([key, label]) => (
@@ -1868,16 +1881,16 @@ function ExtraPlaceFilterDialog({
           >
             <span aria-hidden="true" className="material-symbols-outlined">close</span>
           </button> : null}
-          <button
+          {!visualV2 ? <button
             className="modal-primary-button"
             onClick={onClose}
             type="button"
           >
             Done
-          </button>
+          </button> : null}
         </div>
       </section>
-    </div>
+    </LedgerControlOverlay>
   );
 }
 function ExtraPlaceTable({

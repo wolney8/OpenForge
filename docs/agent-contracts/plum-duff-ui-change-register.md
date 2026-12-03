@@ -1,5 +1,15 @@
 # Plum Duff UI Change Register
 
+## 3 December shared ledger controls adoption — #118
+
+| ID | Area and approved outcome | Status |
+| --- | --- | --- |
+| PD-FIX-689 | Accounts, Sportsbook, Free Bets, Casino, Extra Place and Cash owned/combined toolbars use the approved flat Lab hierarchy: Search and existing selectors, anchored Filters/Columns/My Views, explicit Save/Load, working-only Restore. Preserve native grids, editing guards, pagination and flag-OFF. Extend the same pattern to equivalent configurable Reports/Settings tables without inventing unsupported controls. | COMPLETE (engineering) — shared Lab/native controls are implemented across twelve contexts; synthetic 12-context desktop and 390px checks, delayed Load/dirty edit, saved-view journeys, Reports/Settings containment and paired Lab/native captures passed. Local service delivery is a separate verification step; owner Design Acceptance remains separate. |
+
+The attached Lab patch is a synthetic design reference. Its embedded implementation notes and historical status claims do not replace this owner's deployment instruction. Normal API, authentication, preferences and financial authority stay unchanged.
+
+Focused evidence: synthetic saved-view/controls run passed 43/44, with one stale drag-row selector corrected and its rerun passed. Fresh single-worker combined filters plus twelve controls passed 17/17; all twelve 390px dark contexts passed; five owned and one combined presentation checks passed after replacing stale control and empty-pager expectations. The broader parallel financial regression run passed 26, skipped 6 and failed 8, mostly from fixture contention/timeouts; fresh single-worker reruns of the affected filter and editor journeys passed except a stale protected-Cash action name, updated to the existing “Review correction” command and passed. Web units 777/777, typecheck and build passed; lint has no errors and retained unrelated warnings. Flag-OFF retained the established 9/10 result, with the Profile-directory “Captured” fixture absent. Private synthetic screenshots remain outside commits.
+
 ## CP-117 durable ledger views and column order — #118
 
 | Existing ID | Scope | Status |

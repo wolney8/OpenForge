@@ -29,6 +29,8 @@ test("floating Event editor keeps row and column geometry and supports Enter, Es
   await cell.dblclick();
   const editor=page.locator('[data-pd-id="lab.floating-cell-editor"]');
   await expect(editor).toBeVisible();
+  await expect(editor).toHaveCSS("box-shadow", "none");
+  await expect(editor).toHaveCSS("border-top-width", "2px");
   const duringRow=(await row.boundingBox())!, duringCell=(await cell.boundingBox())!;
   expect(Math.abs(beforeRow.height-duringRow.height)).toBeLessThanOrEqual(1);
   expect(Math.abs(beforeCell.width-duringCell.width)).toBeLessThanOrEqual(1);
@@ -58,7 +60,7 @@ test("floating Event editor keeps row and column geometry and supports Enter, Es
   const filters=page.getByRole("button",{name:"Filters",exact:true});
   await filters.click();
   await expect(row).toContainText("Outside click campaign");
-  await expect(filters).toBeFocused();
+  await expect(page.getByRole("region", { name: "Filters", exact: true })).toBeFocused();
 });
 
 test("compact Account choice and governed status use the shared field path",async ({page})=>{

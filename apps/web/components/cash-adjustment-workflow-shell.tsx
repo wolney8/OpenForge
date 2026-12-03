@@ -1,4 +1,6 @@
 "use client";
+
+import { LedgerControlOverlay } from "@/components/ledger-control-overlay";
 import { LedgerCompactDate } from "@/components/ledger-compact-date";
 import { ledgerDateSortValue } from "@/lib/ledger-compact-date";
 
@@ -672,7 +674,7 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
   const hasActiveTableControls = hiddenColumnCount > 0 || tableMode !== "recent" || activeFilterCount > 0;
   const activeTableControlCount = hiddenColumnCount + activeFilterCount + (tableMode !== "recent" ? 1 : 0);
 
-  const hasOpenModal = (!visualV2 && workflowVisible && !cellEditor.active) || isFilterModalOpen;
+  const hasOpenModal = (!visualV2 && workflowVisible && !cellEditor.active) || (!visualV2 && isFilterModalOpen);
 
   useToastDismiss(statusMessage, clearStatusMessage);
   useBodyScrollLock(hasOpenModal);
@@ -1888,7 +1890,7 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
             <button aria-label="Open cash-adjustment filter and column controls" className={`icon-button table-filter-button${hasActiveTableControls ? " has-active-table-controls" : ""}`} onClick={() => setIsFilterModalOpen(true)} title="Filter and columns" type="button"><svg aria-hidden="true" className="table-filter-icon" fill="none" viewBox="0 0 24 24"><path d="M4 6h16l-6.5 7.3v4.9l-3 1.8v-6.7L4 6Z" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" /></svg>{hasActiveTableControls ? <span aria-label={`${activeTableControlCount} active table controls`} className="table-filter-badge">{activeTableControlCount > 9 ? "9+" : activeTableControlCount}</span> : null}</button>
             {hasActiveTableControls ? <button aria-label="Clear active cash-adjustment filters and hidden-column states" className="table-filter-clear" onClick={() => { clearTableFilters(); setVisibleColumnKeys(new Set(defaultVisibleCashAdjustmentColumns)); }} type="button">×</button> : null}
           </div> : null}
-          {visualV2 ? <><DesignLedgerToolbarAction dataPdId="cash-adjustments.toolbar.columns" onClick={() => { setFilterDialogView("columns"); setIsFilterModalOpen(true); }}>Columns</DesignLedgerToolbarAction><DesignLedgerToolbarAction dataPdId="cash-adjustments.toolbar.restore-columns" onClick={() => { setVisibleColumnKeys(new Set(defaultVisibleCashAdjustmentColumns)); setColumnOrder(ledgerColumnContracts["cash-adjustments"].map(column => column.key)); setColumnWidths(defaultCashAdjustmentColumnWidths); }}>Restore Default Columns</DesignLedgerToolbarAction><LedgerSavedViewActions id="cash-adjustments" view={savedView} /></> : null}
+          {visualV2 ? <><DesignLedgerToolbarAction dataPdId="cash-adjustments.toolbar.columns" onClick={() => { setFilterDialogView("columns"); setIsFilterModalOpen(true); }}>Columns</DesignLedgerToolbarAction><LedgerSavedViewActions id="cash-adjustments" view={savedView} /></> : null}
         </DesignLedgerToolbar>
         <LedgerQuickActions
           ledgerType="Cash Adjustments"
@@ -2094,13 +2096,13 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
         {visualV2 ? quickViewPanel : null}
       </section> : null}
       {isFilterModalOpen ? (
-        <div className="modal-backdrop" onClick={() => setIsFilterModalOpen(false)}>
+        <LedgerControlOverlay anchorId={filterDialogView === "columns" ? "cash-adjustments.toolbar.columns" : "cash-adjustments.toolbar.filter"} label={filterDialogView === "columns" ? "Columns" : "Filters"} onClose={() => setIsFilterModalOpen(false)} visualV2={visualV2}>
           <section
             aria-label={visualV2 && filterDialogView === "columns" ? "Cash Adjustment column controls" : "Cash Adjustment filter controls"}
-            aria-modal="true"
-            className="modal-panel stack"
+            aria-modal={visualV2 ? undefined : "true"}
+            className={visualV2 ? "modal-panel stack ledger-controls-native" : "modal-panel stack"}
             onClick={(event) => event.stopPropagation()}
-            role="dialog"
+            role={visualV2 ? undefined : "dialog"}
           >
             <div className="workflow-panel-header">
               <div className="stack">
@@ -2230,8 +2232,10 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
                 />
               </label>
             </div> : null}
-            {(!visualV2 || filterDialogView === "columns") ? <section className="stack">
+            {visualV2 && filterDialogView === "columns" ? <LedgerColumnOrderControls module="cash-adjustments" order={columnOrder} onChange={setColumnOrder} presentation={{ isVisible: key => visibleColumnKeys.has(key as CashAdjustmentColumnKey), onToggleVisibility: key => toggleColumnVisibility(key as CashAdjustmentColumnKey), widthOf: key => columnWidths[key as CashAdjustmentColumnKey] ?? defaultCashAdjustmentColumnWidths[key as CashAdjustmentColumnKey], onWidthChange: (key, width) => setColumnWidths(current => ({ ...current, [key]: width })), onRestore: () => { setVisibleColumnKeys(new Set(defaultVisibleCashAdjustmentColumns)); setColumnOrder(ledgerColumnContracts["cash-adjustments"].map(column => column.key)); setColumnWidths(defaultCashAdjustmentColumnWidths); }, restoreId: "cash-adjustments.toolbar.restore-columns" }} /> : null}
+            {!visualV2 ? <section className="stack">
               <strong>Visible columns</strong>
+                  {visualV2 ? <DesignLedgerToolbarAction dataPdId="cash-adjustments.toolbar.restore-columns" onClick={() => { setVisibleColumnKeys(new Set(defaultVisibleCashAdjustmentColumns)); setColumnOrder(ledgerColumnContracts["cash-adjustments"].map(column => column.key)); setColumnWidths(defaultCashAdjustmentColumnWidths); }}>Restore Default Columns</DesignLedgerToolbarAction> : null}
               <LedgerColumnOrderControls module="cash-adjustments" order={columnOrder} onChange={setColumnOrder} />
               <div className="review-chip-row">
                 {cashAdjustmentTableColumns.map((column) => {
@@ -2272,12 +2276,12 @@ export function CashAdjustmentWorkflowShell({ profileId, profileName, initialRec
               >
                 Clear filters
               </button> : null}
-              <button className="modal-primary-button" onClick={() => setIsFilterModalOpen(false)} type="button">
+              {!visualV2 ? <button className="modal-primary-button" onClick={() => setIsFilterModalOpen(false)} type="button">
                 Done
-              </button>
+              </button> : null}
             </div>
           </section>
-        </div>
+        </LedgerControlOverlay>
       ) : null}
 
       {workflowVisible && cellEditor.session && inlineField ? <LedgerFloatingCellEditor compact={!isResolvedReadOnly} session={cellEditor.session} ledger="Cash Adjustments" label={inlineField.label} readOnly={isResolvedReadOnly} enableEditingLabel="Edit cash-adjustment row" onEnableEditing={() => setResolvedEditEnabled(true)} dirty={isDirty} pending={isPersisting} error={errorMessage || statusMessage} onSave={async () => { const saved = await persistForm(formState); if (saved) cellEditor.close(); return saved; }} onCancel={() => { handleResetForm(); setWorkflowVisible(false); setSelectedId(null); workflowVisibleRef.current = false; selectedIdRef.current = null; cellEditor.close(); }} onReview={() => { cellEditor.close(); revealEditor(); }}>

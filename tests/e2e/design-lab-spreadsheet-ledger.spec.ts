@@ -70,6 +70,7 @@ test("pointer resize/reorder, header sort cycle and reset columns", async ({ pag
   await expect(ledger.locator("tbody tr").first()).toContainText("Profile B September example");
   await page.getByRole("button", { name: "Sort Status" }).click();
   await expect(ledger.locator("tbody tr").first()).toContainText("Sample reload");
+  await page.getByRole("button", { name: "Columns", exact: true }).click();
   await page.getByRole("button", { name: "Restore Default Columns" }).click();
   const reset = await ledger.locator("thead th").evaluateAll(nodes => nodes.map(node => node.getAttribute("data-lab-column")));
   expect(reset.indexOf("1")).toBeLessThan(reset.indexOf("2"));
@@ -130,11 +131,13 @@ test("date and eligible Account editors keep the synthetic owner, saved view res
   await page.locator('[data-pd-id="lab.ledger.profile-filter"]').click();
   await page.getByRole("option", {name:"Profile A"}).click();
   await page.getByRole("button", {name:"Sort Event"}).click();
+  await page.getByRole("button", { name: "My Views", exact: true }).click();
   await page.getByRole("button", {name:"Save Lab View"}).click();
   await expect(ledger).toContainText("Saved lab view active");
   await page.getByRole("button", {name:"Clear Filters"}).click();
   await expect(ledger).toContainText("Custom view");
-  await page.getByRole("button", {name:"Load saved view"}).click();
+  await page.getByRole("button", { name: "My Views", exact: true }).click();
+  await page.getByRole("button", {name:"Load Saved View"}).click();
   await expect(ledger).toContainText("Saved lab view active");
   await expect(page.locator('[data-pd-id="lab.ledger.profile-filter"]')).toContainText("Profile A");
   await expect(ledger.locator('th[data-lab-column="2"]')).toHaveAttribute("aria-sort","ascending");

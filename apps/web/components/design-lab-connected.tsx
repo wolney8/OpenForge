@@ -65,9 +65,9 @@ export function DesignLabConnected() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchResultsOpen, setSearchResultsOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const [ledgerViews, setLedgerViews] = useState<Partial<Record<LabLedgerKey, LabLedgerView>>>({});
-  const [savedViews, setSavedViews] = useState<Partial<Record<LabLedgerKey, LabLedgerView>>>({});
-  const ledgerScroll = useRef<Partial<Record<LabLedgerKey, { left: number; top: number }>>>({});
+  const [ledgerViews, setLedgerViews] = useState<Partial<Record<`${LabScope}:${LabLedgerKey}`, LabLedgerView>>>({});
+  const [savedViews, setSavedViews] = useState<Partial<Record<`${LabScope}:${LabLedgerKey}`, LabLedgerView>>>({});
+  const ledgerScroll = useRef<Partial<Record<`${LabScope}:${LabLedgerKey}`, { left: number; top: number }>>>({});
   const [selected, setSelected] = useState<LabRecord | null>(null);
   const [previewEditor, setPreviewEditor] = useState<{ section: LabLedgerKey; mode: "Add" | "Edit" } | null>(null);
   const [financialWorkbenchDirty,setFinancialWorkbenchDirty] = useState(false);
@@ -536,6 +536,7 @@ export function DesignLabConnected() {
   </div>;
 
   function renderLedger(key: LabLedgerKey) {
+    const context = `${scope}:${key}` as const;
     const ledgerRows: LabLedgerRow[] = key === "accounts"
       ? accounts.filter(item => scope === "all" || item.profileId === scope).map(item => ({
         id: item.id, profileId: item.profileId, section: "accounts", title: item.name, subtitle: item.type,
@@ -544,18 +545,18 @@ export function DesignLabConnected() {
         onOpen: () => openAccount(item),
       }))
       : records.filter(item => item.section === key).map(item => ({ ...item, onOpen: () => openRecord(item) }));
-    return <>{key === "sportsbook" && (scope === "all" || scope === "LAB-PROFILE-A") ? <button className={styles.secondaryButton} data-pd-id="lab.cp116.open-source" onClick={()=>{const source=cp116LabRecords(freeBetJourney,casinoJourney).find(item=>item.id===freeBetJourney.sourceId);if(source){setCp116JourneyStarted(true);openRecord(source);}}} type="button">Open Historical Free Bet Award Fixture</button> : null}<DesignLabLedgerGrid ledgerKey={key} rows={ledgerRows} scope={scope} accounts={accounts}
-      view={ledgerViews[key] ?? defaultLabLedgerView(key)}
-      onViewChange={view => setLedgerViews(current => ({ ...current, [key]: view }))}
-      savedView={savedViews[key] ? {section:key,view:savedViews[key]} : null}
-      onSaveView={({section,view}) => setSavedViews(current => ({...current,[section]:view}))} onOpenEntry={openEntry}
+    return <>{key === "sportsbook" && (scope === "all" || scope === "LAB-PROFILE-A") ? <button className={styles.secondaryButton} data-pd-id="lab.cp116.open-source" onClick={()=>{const source=cp116LabRecords(freeBetJourney,casinoJourney).find(item=>item.id===freeBetJourney.sourceId);if(source){setCp116JourneyStarted(true);openRecord(source);}}} type="button">Open Historical Free Bet Award Fixture</button> : null}<DesignLabLedgerGrid key={context} ledgerKey={key} rows={ledgerRows} scope={scope} accounts={accounts}
+      view={ledgerViews[context] ?? defaultLabLedgerView(key)}
+      onViewChange={view => setLedgerViews(current => ({ ...current, [context]: view }))}
+      savedView={savedViews[context] ? {section:key,view:savedViews[context]} : null}
+      onSaveView={({view}) => setSavedViews(current => ({...current,[context]:view}))} onOpenEntry={openEntry}
       onOpenConcept={() => {if(key==="freeBets"||key==="casino")setCp116JourneyStarted(true);setPreviewEditor({section:key,mode:"Add"});}}
       onOpenBalance={id => { const account = accounts.find(item => item.id === id); if (account) { setEditingAccount(account); setBalanceDraft(account.currentBalance); setAccountError(""); } }}
       bet={bet} inputOverrides={labInputOverrides} reviewIndicators={labReviewIndicators} onFieldEdit={(row,changes,originals)=>applyLabFieldEdits(row,changes,originals,"inline")} betState={betState}
       onOpenReview={(row,column)=>{if(key==="accounts") openRecord(row);else openDependencyReview(row,column);}}
       onRequestPlacement={() => { openEntry("page"); setEntryError("Placement requires the full external confirmation and required fields."); }}
-      scrollPosition={ledgerScroll.current[key] ?? {left:0,top:0}}
-      onScrollPosition={position => { ledgerScroll.current[key] = position; }} /></>;
+      scrollPosition={ledgerScroll.current[context] ?? {left:0,top:0}}
+      onScrollPosition={position => { ledgerScroll.current[context] = position; }} /></>;
   }
 
   function renderPreviewEditor() {

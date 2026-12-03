@@ -77,6 +77,7 @@ test("Account observation, ledger order controls and simulated saved view", asyn
   await page.getByRole("button", { name: "Columns", exact: true }).click();
   await page.getByRole("button", { name: "Move Account ID right" }).click();
   await expect(ledger.locator("thead th").first()).toContainText("Account");
+  await page.getByRole("button", { name: "My Views", exact: true }).click();
   await page.getByRole("button", { name: "Save Lab View" }).click();
   await expect(ledger).toContainText("Saved lab view active");
 });
@@ -134,6 +135,7 @@ test("sportsbook filter, resize and inline Prospecting edit use one lab state", 
   await expect(ledger).not.toContainText("Profile B example");
   await page.getByRole("button", { name: "Columns", exact: true }).click();
   await page.getByRole("button", { name: "Widen Event" }).click();
+  await page.getByRole("button", { name: "My Views", exact: true }).click();
   await page.getByRole("button", { name: "Save Lab View" }).click();
   await ledger.locator("tbody tr").filter({ hasText: "Event pending" }).getByText("Event pending").dblclick();
   await page.getByRole("textbox", { name: "event" }).fill("Synthetic event after capture");

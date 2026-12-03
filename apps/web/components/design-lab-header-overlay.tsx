@@ -3,10 +3,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import styles from "./design-lab-connected.module.css";
 
-/** One lab-scoped trigger anchor for the header's menus and search results. */
-export function DesignLabHeaderOverlay({ anchorRef, children, label, onClose, preferredWidth, returnFocusRef, search = false }: {
+/** One lab-scoped trigger anchor for menus, search results and ledger controls. */
+export function DesignLabHeaderOverlay({ alignment = "end", anchorRef, children, className = "", dataPdId, id, label, onClose, preferredWidth, returnFocusRef, search = false }: {
+  alignment?: "start" | "end";
   anchorRef: RefObject<HTMLElement | null>;
   children: ReactNode;
+  className?: string;
+  dataPdId?: string;
+  id?: string;
   label: string;
   onClose: () => void;
   preferredWidth: number;
@@ -14,6 +18,7 @@ export function DesignLabHeaderOverlay({ anchorRef, children, label, onClose, pr
   search?: boolean;
 }) {
   const surfaceRef = useRef<HTMLElement>(null);
+  const receivedFocus = useRef(false);
   const closeRef = useRef(onClose);
   useEffect(() => { closeRef.current = onClose; }, [onClose]);
   const [placement, setPlacement] = useState<{ left: number; top: number; width: number; maxHeight: number } | null>(null);
@@ -31,7 +36,7 @@ export function DesignLabHeaderOverlay({ anchorRef, children, label, onClose, pr
       const viewportHeight = viewport?.height ?? window.innerHeight;
       const margin = 12;
       const width = Math.min(search ? rect.width : preferredWidth, viewportWidth - margin * 2);
-      const left = Math.max(leftEdge + margin, Math.min(search ? rect.left : rect.right - width, leftEdge + viewportWidth - width - margin));
+      const left = Math.max(leftEdge + margin, Math.min(search || alignment === "start" ? rect.left : rect.right - width, leftEdge + viewportWidth - width - margin));
       const below = topEdge + viewportHeight - rect.bottom - margin - 8;
       const above = rect.top - topEdge - margin - 8;
       const measured = Math.min(surface.scrollHeight, viewportHeight - margin * 2);
@@ -42,21 +47,23 @@ export function DesignLabHeaderOverlay({ anchorRef, children, label, onClose, pr
     };
     const dismiss = (event: PointerEvent) => {
       const target = event.target as Element;
-      if (surface.contains(target) || anchor.contains(target) || target.closest("[data-pd-overlay-child]")) return;
+      if (surface.contains(target) || anchor.contains(target)) return;
+      // A nested list remains part of this menu. A different toolbar trigger
+      // closes the current menu before opening its sibling.
+      if (target.closest("[data-pd-overlay-child]") && !target.closest('[data-pd-id$=".filters"],[data-pd-id$=".filter"],[data-pd-id$=".columns"],[data-pd-id$=".views"]')) return;
       closeRef.current();
       if (!target.closest("button, a, input, select, textarea, [tabindex]")) {
         requestAnimationFrame(() => (returnFocusRef?.current ?? anchor).focus({ preventScroll: true }));
       }
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || event.defaultPrevented) return;
       event.preventDefault();
       event.stopPropagation();
       closeRef.current();
       (returnFocusRef?.current ?? anchor).focus({ preventScroll: true });
     };
     place();
-    if (!search) surface.focus({ preventScroll: true });
     document.addEventListener("pointerdown", dismiss);
     document.addEventListener("keydown", escape);
     window.addEventListener("resize", place);
@@ -75,7 +82,14 @@ export function DesignLabHeaderOverlay({ anchorRef, children, label, onClose, pr
       viewport?.removeEventListener("scroll", place);
       observer.disconnect();
     };
-  }, [anchorRef, preferredWidth, returnFocusRef, search]);
+  }, [alignment, anchorRef, preferredWidth, returnFocusRef, search]);
 
-  return <section aria-label={label} className={`${styles.headerOverlay} ${search ? styles.searchOverlay : ""}`} data-pd-id={search ? "lab.search-results" : "lab.header-menu"} ref={surfaceRef} role="region" style={placement ? { left: placement.left, top: placement.top, width: placement.width, maxHeight: placement.maxHeight } : { visibility: "hidden" }} tabIndex={-1}>{children}</section>;
+  useLayoutEffect(() => {
+    if (!search && placement && !receivedFocus.current) {
+      receivedFocus.current = true;
+      surfaceRef.current?.focus({ preventScroll: true });
+    }
+  }, [placement, search]);
+
+  return <section aria-label={label} className={`${styles.headerOverlay} ${search ? styles.searchOverlay : ""} ${className}`} data-pd-id={dataPdId ?? (search ? "lab.search-results" : "lab.header-menu")} id={id} ref={surfaceRef} role="region" style={placement ? { left: placement.left, top: placement.top, width: placement.width, maxHeight: placement.maxHeight } : { visibility: "hidden" }} tabIndex={-1}>{children}</section>;
 }

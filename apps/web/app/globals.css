@@ -18766,3 +18766,22 @@ html[data-ux-shell="v2"] .table-scroll td[data-ledger-editing="true"] > *,
 .ledger-floating-cell-editor .modal-primary-button:not(:disabled):hover { background: var(--action-positive-hover-bg); }
 /* Dark positive surfaces require an on-container foreground for AA text contrast. */
 html[data-theme="dark"] .ledger-floating-cell-editor .modal-primary-button:not(:disabled) { color: var(--bg); }
+
+/* CP-141/142: flat, bounded controls shared by real ledger and configurable tables. */
+html[data-ux-shell="v2"] :is(.pd-combobox-options, .pd-combobox-options-floating, .ledger-floating-cell-editor, .ledger-cell-review-popover) {
+  box-shadow: none;
+  filter: none;
+  text-shadow: none;
+}
+html[data-ux-shell="v2"] .settings-table-toolbar {
+  align-items: center;
+  gap: 8px;
+  margin-block: 16px 4px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--outline);
+}
+html[data-ux-shell="v2"] .settings-table-toolbar :is(button, select, input) {
+  box-shadow: none;
+  filter: none;
+  text-shadow: none;
+}

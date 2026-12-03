@@ -14,6 +14,13 @@ async function openSession(page: import("@playwright/test").Page) {
   await page.goto(authURL);
 }
 
+async function savedViewButton(page: import("@playwright/test").Page, name: "Save View" | "Load Saved View") {
+  const trigger = page.getByRole("button", { name: "My Views", exact: true });
+  if (await trigger.getAttribute("aria-expanded") !== "true") await trigger.click();
+  const panel = page.getByRole("region", { name: "My Views", exact: true });
+  return panel.getByRole("button", { name, exact: true });
+}
+
 async function createEditableBet(page: import("@playwright/test").Page, name: string) {
   const event = `Synthetic ${name} ${crypto.randomUUID().slice(0, 8)}`;
   const created = await page.request.post("/api/profiles/profile-demo-001/sportsbook-bets", { data: {
@@ -32,7 +39,7 @@ test("saved view: delayed Load keeps a later combined inline draft and working f
   const search = page.locator('[data-pd-id="combined.sportsbook-bets.search"] input');
   await expect(search).toBeVisible();
   await search.fill("saved-view-excludes-current-row");
-  await page.getByRole("button", { name: "Save View", exact: true }).click();
+  await (await savedViewButton(page, "Save View")).click();
   await expect(page.getByText("View saved", { exact: true })).toBeVisible();
   await search.fill(event);
   const cell = page.locator('td[data-ledger-column="event_name"][data-ledger-row]').first();
@@ -47,7 +54,7 @@ test("saved view: delayed Load keeps a later combined inline draft and working f
     await held;
     await route.continue();
   });
-  await page.getByRole("button", { name: "Load Saved View" }).press("Enter");
+  await (await savedViewButton(page, "Load Saved View")).press("Enter");
   await seen;
   await cell.dblclick();
   const input = page.locator('[data-pd-id="combined.sportsbook-bets.cell-editor.event_name"]');
@@ -59,7 +66,7 @@ test("saved view: delayed Load keeps a later combined inline draft and working f
   await expect(input).toBeFocused();
   await expect(search).toHaveValue(event);
   await expect(cell).toBeVisible();
-  await page.getByRole("button", { name: "Load Saved View" }).press("Enter");
+  await (await savedViewButton(page, "Load Saved View")).press("Enter");
   await expect(page.getByRole("button", { name: "Discard changes", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(input).toHaveCount(0);
@@ -72,7 +79,7 @@ test("saved view: invalid inline draft survives a delayed keyboard Load", async 
   await page.goto(`/tracker/sportsbook-bets?q=${encodeURIComponent(event)}`);
   const search = page.locator('[data-pd-id="combined.sportsbook-bets.search"] input');
   await search.fill("saved-view-excludes-current-row");
-  await page.getByRole("button", { name: "Save View", exact: true }).click();
+  await (await savedViewButton(page, "Save View")).click();
   await expect(page.getByText("View saved", { exact: true })).toBeVisible();
   await search.fill(event);
   const cell = page.locator('td[data-ledger-column="event_name"][data-ledger-row]').first();
@@ -85,7 +92,7 @@ test("saved view: invalid inline draft survives a delayed keyboard Load", async 
     if (route.request().method() !== "GET") return route.continue();
     intercepted?.(); await held; await route.continue();
   });
-  await page.getByRole("button", { name: "Load Saved View" }).press("Enter");
+  await (await savedViewButton(page, "Load Saved View")).press("Enter");
   await seen;
   await cell.dblclick();
   const input = page.locator('[data-pd-id="combined.sportsbook-bets.cell-editor.event_name"]');
@@ -105,7 +112,7 @@ test("saved view: an obsolete delayed Load cannot replace a later working filter
   await page.goto("/tracker/accounts");
   const search = page.locator('[data-pd-id="combined.accounts.search"] input');
   await search.fill("saved selection");
-  await page.getByRole("button", { name: "Save View", exact: true }).click();
+  await (await savedViewButton(page, "Save View")).click();
   await expect(page.getByText("View saved", { exact: true })).toBeVisible();
   await search.fill("working selection");
   let release: (() => void) | undefined;
@@ -116,7 +123,7 @@ test("saved view: an obsolete delayed Load cannot replace a later working filter
     if (route.request().method() !== "GET") return route.continue();
     intercepted?.(); await held; await route.continue();
   });
-  await page.getByRole("button", { name: "Load Saved View" }).click();
+  await (await savedViewButton(page, "Load Saved View")).click();
   await seen;
   await search.fill("newer working selection");
   release?.();
@@ -130,7 +137,7 @@ test("saved view: pending native Save finishes before a delayed Load can replace
   await page.goto(`/tracker/sportsbook-bets?q=${encodeURIComponent(event)}`);
   const search = page.locator('[data-pd-id="combined.sportsbook-bets.search"] input');
   await search.fill("saved-view-excludes-current-row");
-  await page.getByRole("button", { name: "Save View", exact: true }).click();
+  await (await savedViewButton(page, "Save View")).click();
   await expect(page.getByText("View saved", { exact: true })).toBeVisible();
   await search.fill(event);
   const cell = page.locator('td[data-ledger-column="event_name"][data-ledger-row]').first();
@@ -151,7 +158,7 @@ test("saved view: pending native Save finishes before a delayed Load can replace
     if (route.request().method() !== "PUT") return route.continue();
     sawSave?.(); await heldSave; await route.continue();
   });
-  await page.getByRole("button", { name: "Load Saved View" }).click();
+  await (await savedViewButton(page, "Load Saved View")).click();
   await loadSeen;
   await cell.dblclick();
   const input = page.locator('[data-pd-id="combined.sportsbook-bets.cell-editor.event_name"]');
@@ -172,7 +179,7 @@ test("saved view: owned Load cannot replace a newly opened Workbench", async ({ 
   const search = page.locator('[data-pd-id="accounts.toolbar.search"] input');
   await expect(search).toBeVisible();
   await search.fill("saved-view-excludes-current-row");
-  await page.getByRole("button", { name: "Save View", exact: true }).click();
+  await (await savedViewButton(page, "Save View")).click();
   await expect(page.getByText("View saved", { exact: true })).toBeVisible();
   await search.fill("Bookmaker A");
   let release: (() => void) | undefined;
@@ -183,7 +190,7 @@ test("saved view: owned Load cannot replace a newly opened Workbench", async ({ 
     if (route.request().method() !== "GET") return route.continue();
     intercepted?.(); await held; await route.continue();
   });
-  await page.getByRole("button", { name: "Load Saved View" }).click();
+  await (await savedViewButton(page, "Load Saved View")).click();
   await seen;
   await page.locator('[data-pd-id="accounts.toolbar.add-row"]').click();
   const workbench = page.locator('[data-pd-id="accounts.editor.workbench-surface"]');
@@ -289,22 +296,23 @@ for (const module of modules) for (const scope of ["owned", "combined"] as const
     const controls = page.locator(`[data-pd-id="${module}.column-order"]`);
     await expect(controls).toBeVisible();
     await controls.getByRole("button", { name: `Move ${first} right` }).click();
-    if (scope === "owned") await page.getByRole("button", { name: "Done" }).last().click();
+    if (scope === "owned") await page.getByRole("button", { name: "Close Columns" }).click();
     else await toolbar.click();
     const headers = grid.locator("thead th");
     const initialOffset = scope === "combined" ? 1 : 0;
     await expect(headers.nth(initialOffset)).not.toContainText(first);
     await expect(headers.nth(initialOffset + 1)).toContainText(first);
-    await page.getByRole("button", { name: "Save View", exact: true }).click();
+    await (await savedViewButton(page, "Save View")).click();
     await expect(page.getByText("View saved", { exact: true })).toBeVisible();
+    await toolbar.click();
     await page.getByRole("button", { name: "Restore Default Columns" }).click();
     await expect(headers.nth(initialOffset)).toContainText(first);
-    await page.getByRole("button", { name: "Load Saved View" }).click();
+    await (await savedViewButton(page, "Load Saved View")).click();
     await expect(page.getByText("Saved view loaded", { exact: true })).toBeVisible({ timeout: 15000 });
     await expect(headers.nth(initialOffset + 1)).toContainText(first);
     await page.reload();
-    await expect(page.getByRole("button", { name: "Load Saved View" })).toBeEnabled();
-    await page.getByRole("button", { name: "Load Saved View" }).click();
+    await expect((await savedViewButton(page, "Load Saved View"))).toBeEnabled();
+    await (await savedViewButton(page, "Load Saved View")).click();
     await expect(page.getByText("Saved view loaded", { exact: true })).toBeVisible({ timeout: 15000 });
     await expect(grid.locator("thead th").nth(initialOffset + 1)).toContainText(first);
     await expect(grid.locator("thead th").last()).toContainText("Actions");
@@ -338,7 +346,7 @@ test("saved view: pointer drag reorders columns without changing table width", a
   const grid = page.locator("table.data-table").first();
   const width = await grid.evaluate(node => node.getBoundingClientRect().width);
   await page.locator('[data-pd-id="combined.accounts.columns"]').click();
-  const rows = page.locator('[data-pd-id="accounts.column-order"] .ledger-column-order-item');
+  const rows = page.locator('[data-pd-id="accounts.column-order"] [draggable="true"]');
   await rows.nth(0).dragTo(rows.nth(1));
   await page.locator('[data-pd-id="combined.accounts.columns"]').click();
   await expect(grid.locator("thead th").nth(1)).not.toContainText("Account ID");
@@ -357,7 +365,7 @@ test("saved view: Extra Place reordered cells retain their field identity", asyn
   await page.goto("/profiles/profile-demo-001/tracker/each-way-extra-places");
   await page.locator('[data-pd-id="extra-place.toolbar.columns"]').click();
   await page.locator('[data-pd-id="each-way-extra-places.column-order"]').getByRole("button", { name: "Move Date / time right" }).click();
-  await page.getByRole("button", { name: "Done" }).last().click();
+  await page.getByRole("button", { name: "Close Columns" }).click();
   const grid = page.locator("table.extra-place-data-table").first();
   await expect(grid.locator("thead th").first()).toContainText("Runner / Race");
   const row = grid.locator('tbody tr:has(td[data-ledger-column="date"])').first();
@@ -372,15 +380,15 @@ test("saved view: stale browser Save retains working order", async ({ browser })
   await openSession(first);
   await first.goto("/tracker/accounts");
   await second.goto("/tracker/accounts");
-  for (const page of [first, second]) await expect(page.getByRole("button", { name: "Save View", exact: true })).toBeEnabled();
+  for (const page of [first, second]) await expect((await savedViewButton(page, "Save View"))).toBeEnabled();
   await first.locator('[data-pd-id="combined.accounts.columns"]').click();
   await first.locator('[data-pd-id="accounts.column-order"]').getByRole("button", { name: "Move Account ID right" }).click();
   await first.locator('[data-pd-id="combined.accounts.columns"]').click();
-  await first.getByRole("button", { name: "Save View", exact: true }).click();
+  await (await savedViewButton(first, "Save View")).click();
   await expect(first.getByText("View saved", { exact: true })).toBeVisible();
   const secondGrid = second.locator("table.data-table").first();
   await expect(secondGrid.locator("thead th").nth(1)).toContainText("Account ID");
-  await second.getByRole("button", { name: "Save View", exact: true }).click();
+  await (await savedViewButton(second, "Save View")).click();
   await expect(second.getByText(/changed in another session/i)).toBeVisible();
   await expect(secondGrid.locator("thead th").nth(1)).toContainText("Account ID");
   await context.close();
@@ -398,11 +406,11 @@ test("saved view: failed Save retains the working layout for retry", async ({ pa
     if (route.request().method() === "PUT") await route.fulfill({ status: 503, json: { detail: "Synthetic saved-view outage" } });
     else await route.continue();
   });
-  await page.getByRole("button", { name: "Save View", exact: true }).click();
+  await (await savedViewButton(page, "Save View")).click();
   await expect(page.getByText("Synthetic saved-view outage", { exact: true })).toBeVisible();
   await expect(grid.locator("thead th").nth(2)).toContainText("Account ID");
   await page.unrouteAll();
-  await page.getByRole("button", { name: "Save View", exact: true }).click();
+  await (await savedViewButton(page, "Save View")).click();
   await expect(page.getByText("View saved", { exact: true })).toBeVisible();
 });
 
@@ -411,14 +419,14 @@ test("saved view: revoked combined Profile is disclosed and never applied on Loa
   await page.goto("/tracker/accounts");
   const search = page.locator('[data-pd-id="combined.accounts.search"] input');
   await search.fill("saved selection");
-  await page.getByRole("button", { name: "Save View", exact: true }).click();
+  await (await savedViewButton(page, "Save View")).click();
   await expect(page.getByText("View saved", { exact: true })).toBeVisible();
   await search.fill("working selection");
   await page.route("**/fund-manager/ledger-views/accounts*", async route => {
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...await response.json(), unavailable_profile_filter: true } });
   });
-  await page.getByRole("button", { name: "Load Saved View" }).click();
+  await (await savedViewButton(page, "Load Saved View")).click();
   await expect(page.getByText(/saved Profile filter is no longer available/i)).toBeVisible();
   await expect(search).toHaveValue("working selection");
 });
@@ -447,18 +455,19 @@ test("saved view: saved filters and visibility survive a new session; Restore on
   await first.locator('[data-pd-id="combined.accounts.control-panel"]').getByLabel("Type", { exact: true }).uncheck();
   await first.locator('[data-pd-id="combined.accounts.columns"]').click();
   await expect(grid.locator("thead th").filter({ hasText: "Type" })).toHaveCount(0);
-  await first.getByRole("button", { name: "Save View", exact: true }).click();
+  await (await savedViewButton(first, "Save View")).click();
   await expect(first.getByText("View saved", { exact: true })).toBeVisible();
   const stored = await (await first.request.get("/api/fund-manager/ledger-views/accounts")).json();
   expect(stored.snapshot.search).toBe("Bookmaker A");
   expect(stored.snapshot.columns.hidden).toContain("type");
   expect(stored.snapshot.columns.widths.account_id).toBeGreaterThan(originalWidth + 50);
   expect(stored.snapshot.sort).toEqual({ key: "account_id", direction: "asc" });
+  await first.locator('[data-pd-id="combined.accounts.columns"]').click();
   await first.getByRole("button", { name: "Restore Default Columns" }).click();
   await expect(search).toHaveValue("Bookmaker A");
   await expect(grid.locator("thead th").filter({ hasText: "Type" })).toHaveCount(1);
   await expect(grid.locator("thead th").nth(1)).toHaveAttribute("aria-sort", "ascending");
-  await first.getByRole("button", { name: "Load Saved View" }).click();
+  await (await savedViewButton(first, "Load Saved View")).click();
   await expect(grid.locator("thead th").filter({ hasText: "Type" })).toHaveCount(0);
   expect((await grid.locator("thead th").nth(1).boundingBox())!.width).toBeCloseTo(savedWidth, 0);
   await firstContext.close();
@@ -469,7 +478,7 @@ test("saved view: saved filters and visibility survive a new session; Restore on
   await second.goto("/tracker/accounts");
   const secondGrid = second.locator("table.data-table").first();
   await expect(secondGrid.locator("thead th").filter({ hasText: "Type" })).toHaveCount(1);
-  await second.getByRole("button", { name: "Load Saved View" }).click();
+  await (await savedViewButton(second, "Load Saved View")).click();
   await expect(second.locator('[data-pd-id="combined.accounts.search"] input')).toHaveValue("Bookmaker A");
   await expect(secondGrid.locator("thead th").filter({ hasText: "Type" })).toHaveCount(0);
   await expect(secondGrid.locator("thead th").nth(1)).toHaveAttribute("aria-sort", "ascending");

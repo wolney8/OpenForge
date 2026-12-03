@@ -43,7 +43,9 @@ test("Free Bet expiry filter, view and context survive Reports navigation", asyn
   await page.getByLabel("Expiry From").fill("2026-11-02");
   await page.getByLabel("Expiry To", {exact:true}).fill("2026-11-02");
   await expect(ledger).toContainText("1 of 2 rows");
+  await page.keyboard.press("Escape");
   await page.getByRole("button", {name:"Sort Expiry"}).click();
+  await page.getByRole("button", { name: "My Views", exact: true }).click();
   await page.getByRole("button", {name:"Save Lab View"}).click();
   await page.locator('[data-pd-id="lab.nav.reports"]').click();
   await page.locator('[data-pd-id="lab.nav.freeBets"]').click();
@@ -51,6 +53,7 @@ test("Free Bet expiry filter, view and context survive Reports navigation", asyn
   await expect(ledger.locator('th[aria-sort="ascending"]')).toContainText("Expiry");
   await page.getByRole("button", {name:"Clear Filters"}).click();
   await expect(ledger).toContainText("2 of 2 rows");
+  await page.getByRole("button", { name: "My Views", exact: true }).click();
   await page.getByRole("button", {name:"Load Saved View"}).click();
   await expect(ledger).toContainText("1 of 2 rows");
 });

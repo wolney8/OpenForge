@@ -1,10 +1,11 @@
-import type { ReactNode } from "react";
-import { Suspense } from "react";
+import { Children, Fragment, isValidElement, Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import styles from "@/components/design-lab-connected.module.css";
 import { DesignLabSelect } from "@/components/design-lab-select";
 import { ledgerPageSizeOptions } from "@/components/ledger-pagination";
 import { TrackedTasksBannerSlot } from "@/components/tracked-tasks-banner-slot";
+import { DesignLedgerSearch } from "@/components/design-ledger-search";
+import controlStyles from "@/components/design-lab-ledger-controls.module.css";
 
 /** The approved Lab ledger's complete heading, controls and content surface. */
 export function DesignLedgerScreen({ actions, children, dataPdId, description, enabled = true, title }: {
@@ -32,7 +33,20 @@ export function DesignLedgerToolbar({ ariaLabel, children, className = "", dataP
   dataPdId?: string;
   enabled?: boolean;
 }) {
-  return <div aria-label={ariaLabel} className={`${enabled ? styles.toolbar : ""} ${className}`.trim()} data-pd-id={dataPdId} role={ariaLabel ? "toolbar" : undefined}>{children}</div>;
+  if (!enabled) return <div aria-label={ariaLabel} className={className} data-pd-id={dataPdId} role={ariaLabel ? "toolbar" : undefined}>{children}</div>;
+  const flattened = (items: ReactNode): ReactNode[] => Children.toArray(items).flatMap(item =>
+    isValidElement(item) && item.type === Fragment ? flattenedToolbarChildren(item.props as { children: ReactNode }) : [item]);
+  const controls = flattened(children);
+  const isSearchOrSelect = (item: ReactNode) => isValidElement(item) && (item.type === DesignLedgerSearch || item.type === DesignLabSelect);
+  return <div aria-label={ariaLabel} className={`${controlStyles.toolbar} ${className}`.trim()} data-pd-id={dataPdId} role={ariaLabel ? "toolbar" : undefined}>
+    <div className={controlStyles.searchRow}>{controls.filter(isSearchOrSelect)}</div>
+    <div className={controlStyles.commands}>{controls.filter(item => !isSearchOrSelect(item))}</div>
+  </div>;
+}
+
+function flattenedToolbarChildren(fragment: { children: ReactNode }): ReactNode[] {
+  return Children.toArray(fragment.children).flatMap(item => isValidElement(item) && item.type === Fragment
+    ? flattenedToolbarChildren(item.props as { children: ReactNode }) : [item]);
 }
 
 /** Compact pagination extension for governed ledgers; Lab control geometry, native page authority. */
@@ -106,7 +120,9 @@ export function DesignLedgerToolbarAction({ ariaExpanded, children, dataPdId, di
   onClick: () => void;
   title?: string;
 }) {
-  return <button aria-expanded={ariaExpanded} className={styles.secondaryButton} data-pd-id={dataPdId} disabled={disabled} onClick={onClick} title={title} type="button">{children}</button>;
+  const icon = dataPdId?.endsWith(".filter") || dataPdId?.endsWith(".filters") ? "filter_list"
+    : dataPdId?.endsWith(".columns") ? "view_column" : null;
+  return <button aria-expanded={ariaExpanded} className={styles.secondaryButton} data-pd-id={dataPdId} data-pd-overlay-child disabled={disabled} onClick={onClick} title={title} type="button">{icon ? <span aria-hidden="true" className="material-symbols-outlined">{icon}</span> : null}{children}</button>;
 }
 
 export function DesignLedgerPrimaryAction({ children, dataPdId, onClick }: {

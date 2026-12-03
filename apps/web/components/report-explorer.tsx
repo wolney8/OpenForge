@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { LabLedgerMenu } from "@/components/design-lab-ledger-controls";
+import controlStyles from "@/components/design-lab-ledger-controls.module.css";
 import { ContextHelp } from "@/components/context-help";
 import { FinancialValue } from "@/components/financial-value";
 import { LedgerPagination } from "@/components/ledger-pagination";
@@ -31,6 +33,7 @@ export function ReportExplorer({scopes,contextKey,state,scopeLabel,summaryFirst=
   const controlsId = `report-explorer-controls-${contextKey}`;
   const [stored,setStored]=usePersistedState<Selection>("openforge-report-explorer:"+contextKey,defaults);
   const [showMoreRecipes,setShowMoreRecipes]=useState(false);
+  const [filterPanel,setFilterPanel]=useState<"filters" | null>(null);
   const [groupPage,setGroupPage]=useState(1),[groupPageSize,setGroupPageSize]=useState(16);
   const [recordPage,setRecordPage]=useState(1),[recordPageSize,setRecordPageSize]=useState(16);
   const [undatedPage,setUndatedPage]=useState(1),[undatedPageSize,setUndatedPageSize]=useState(16);
@@ -130,10 +133,13 @@ export function ReportExplorer({scopes,contextKey,state,scopeLabel,summaryFirst=
       {activeFilterEntries.map(({dimension,filterValue})=><span className="table-chip" key={`${dimension}:${filterValue}`}>{explorerDimensions[dimension]}: {dimension==="module"?explorerModules[filterValue]:filterValue}</span>)}
       <button className="button-link" data-pd-id="reports.explorer.reset" onClick={resetFilters} type="button">Reset Filters</button>
     </div>
-    <details className="report-filter-disclosure" data-pd-id="reports.explorer.filters"><summary>Filters</summary><div className="report-multi-filter-grid">
+    {summaryFirst ? <div className={controlStyles.commands}><LabLedgerMenu active={filterPanel} dataPdId="reports.explorer.filters" icon="filter_list" id="filters" label="Filters" onChange={setFilterPanel}><div className="report-multi-filter-grid">
       {(Object.keys(explorerDimensions) as ExplorerDimension[]).map(dimension=><fieldset key={dimension}><legend>{explorerDimensions[dimension]}</legend>
         {[...new Set(rows.map(row=>row[dimension]))].sort().map(filterValue=><label className="filter-checkbox" key={filterValue}><input checked={(selection.filters[dimension]??[]).includes(filterValue)} onChange={()=>toggleFilter(dimension,filterValue)} type="checkbox"/><span>{dimension==="module"?explorerModules[filterValue]:filterValue}</span></label>)}
-      </fieldset>)}</div></details>
+      </fieldset>)}</div></LabLedgerMenu></div> : <details className="report-filter-disclosure" data-pd-id="reports.explorer.filters"><summary>Filters</summary><div className="report-multi-filter-grid">
+      {(Object.keys(explorerDimensions) as ExplorerDimension[]).map(dimension=><fieldset key={dimension}><legend>{explorerDimensions[dimension]}</legend>
+        {[...new Set(rows.map(row=>row[dimension]))].sort().map(filterValue=><label className="filter-checkbox" key={filterValue}><input checked={(selection.filters[dimension]??[]).includes(filterValue)} onChange={()=>toggleFilter(dimension,filterValue)} type="checkbox"/><span>{dimension==="module"?explorerModules[filterValue]:filterValue}</span></label>)}
+      </fieldset>)}</div></details>}
     <p className="field-hint">{count?`${unit}, counted once by reporting date. Exact historical placement-date counts are unavailable where no placement date was recorded.`:"Matching records and the aggregate use the same selected range and filters. Only eligible realised results contribute to realised P&L; Placed records remain visible without becoming settled profit."}</p>
     <dl className="dashboard-focus-list"><div><dt>{count?unit:metrics[selection.metric]}</dt><dd data-pd-id="reports.explorer.total">{state!=="ready"?state==="loading"?"Loading…":"Unavailable — selected Profile data failed":!output.valid?"Choose a valid range":complete?value(output.known):"Incomplete"}</dd></div><div><dt>Matching Records</dt><dd data-pd-id="reports.explorer.match-count">{state==="ready"&&output.valid?output.records.length:"—"}</dd></div></dl>
     {state==="ready"&&output.valid&&!complete?<p role="status">Known subtotal: {value(output.known)}. {output.unknown} unavailable eligible {output.unknown===1?"result":"results"}; {output.undated.length} undated candidate {output.undated.length===1?"record":"records"}. These are not a complete selected-range total.</p>:null}

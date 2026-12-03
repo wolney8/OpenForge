@@ -112,11 +112,14 @@ test("specialist source fields prefill shared Add/Edit concepts and descriptive 
 });
 
 test("middle-button pan, optional visibility and default restoration preserve filters", async ({page}) => {
+  const cookieNotice = page.getByRole("button", { name: "Understood", exact: true });
+  if (await cookieNotice.isVisible()) await cookieNotice.click();
   await page.locator('[data-pd-id="lab.nav.sportsbook"]').click();
   await page.setViewportSize({width:900,height:820});
   const ledger=page.locator('[data-pd-id="lab.ledger.sportsbook"]');
   const scroller=ledger.locator('[data-pd-id="lab.ledger-pan.sportsbook"]');
   const cell=ledger.locator("tbody tr").first().locator("td").nth(3);
+  await cell.scrollIntoViewIfNeeded();
   const box=await cell.boundingBox();expect(box).not.toBeNull();
   await page.mouse.move(box!.x+box!.width/2,box!.y+box!.height/2);
   await page.mouse.down({button:"middle"});
@@ -125,9 +128,11 @@ test("middle-button pan, optional visibility and default restoration preserve fi
   expect(await scroller.evaluate(node=>node.scrollLeft)).toBeGreaterThan(50);
   await expect(ledger).toBeVisible();
   await page.getByRole("button",{name:"Columns",exact:true}).click();
-  await page.getByRole("button",{name:"Hide Offer Details"}).click();
+  await page.getByRole("checkbox", { name: "Offer Details", exact: true }).uncheck();
   await expect(ledger.locator('th[data-lab-column="4"]')).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await page.getByRole("button",{name:"Sort Status"}).click();
+  await page.getByRole("button", { name: "Columns", exact: true }).click();
   await page.getByRole("button",{name:"Restore Default Columns"}).click();
   await expect(ledger.locator('th[data-lab-column="4"]')).toHaveCount(1);
   await expect(ledger.locator('th[data-lab-column="9"]')).toHaveAttribute("aria-sort","ascending");

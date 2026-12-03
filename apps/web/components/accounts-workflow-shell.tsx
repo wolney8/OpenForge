@@ -1,5 +1,7 @@
 "use client";
 
+import { LedgerControlOverlay } from "@/components/ledger-control-overlay";
+
 import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { LedgerColumnOrderControls, LedgerSavedViewActions, ledgerOrderedColumns, ledgerSnapshot, reconcileLedgerOrder, useLedgerSavedView } from "@/components/ledger-saved-view";
@@ -639,7 +641,7 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
   });
   useBodyScrollLock((!visualV2 && workflowVisible && !cellEditor.active) || isFilterModalOpen);
   useDialogFocusLifecycle(!visualV2 && workflowVisible && !cellEditor.active, editorRef);
-  useDialogFocusLifecycle(isFilterModalOpen, filterDialogRef);
+  useDialogFocusLifecycle(!visualV2 && isFilterModalOpen, filterDialogRef);
   const clearStatusMessage = useCallback(() => setStatusMessage(""), []);
 
   useToastDismiss(statusMessage, clearStatusMessage);
@@ -1488,7 +1490,7 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
                 <DesignLedgerToolbarAction ariaExpanded={isFilterModalOpen && filterDialogView === "filters"} dataPdId="accounts.toolbar.filter" onClick={() => { setFilterDialogView("filters"); setIsFilterModalOpen(true); }}>Filters</DesignLedgerToolbarAction>
                 {visibleFilterCount ? <DesignLedgerToolbarAction dataPdId="accounts.toolbar.clear-filters" onClick={clearViewFilters}>Clear Filters</DesignLedgerToolbarAction> : null}
                 <DesignLedgerToolbarAction ariaExpanded={isFilterModalOpen && filterDialogView === "columns"} dataPdId="accounts.toolbar.columns" onClick={() => { setFilterDialogView("columns"); setIsFilterModalOpen(true); }}>Columns</DesignLedgerToolbarAction>
-                <DesignLedgerToolbarAction dataPdId="accounts.toolbar.restore-columns" onClick={() => { setVisibleColumnKeys(new Set(defaultVisibleAccountColumns)); setColumnOrder(ledgerColumnContracts["accounts"].map(column => column.key)); setColumnWidths(defaultAccountColumnWidths); }}>Restore Default Columns</DesignLedgerToolbarAction><LedgerSavedViewActions id="accounts" view={savedView} />
+                <LedgerSavedViewActions id="accounts" view={savedView} />
               </> : <div className="table-filter-button-wrap">
                 <button
                   aria-haspopup="dialog"
@@ -1777,10 +1779,8 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
 
       {isFilterModalOpen && typeof document !== "undefined"
         ? createPortal(
-            <div className="modal-backdrop" onMouseDown={(event) => {
-              if (event.target === event.currentTarget) setIsFilterModalOpen(false);
-            }}>
-              <section aria-labelledby="accounts-filter-title" aria-modal="true" className="modal-panel accounts-filter-modal" ref={filterDialogRef} role="dialog" tabIndex={-1}>
+            <LedgerControlOverlay anchorId={filterDialogView === "columns" ? "accounts.toolbar.columns" : "accounts.toolbar.filter"} label={filterDialogView === "columns" ? "Columns" : "Filters"} onClose={() => setIsFilterModalOpen(false)} visualV2={visualV2}>
+              <section aria-labelledby="accounts-filter-title" aria-modal={visualV2 ? undefined : "true"} className="modal-panel accounts-filter-modal" ref={filterDialogRef} role={visualV2 ? undefined : "dialog"} tabIndex={-1}>
                 <header className="modal-sticky-header sportsbook-page-header">
                   <div>
                     <span className="eyebrow">Table controls</span>
@@ -1801,8 +1801,10 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
                   <label className="field-control"><span>Issues</span><select value={tableFilters.issue} onChange={(event) => setTableFilters((current) => ({ ...current, issue: event.target.value as AccountTableFilters["issue"] }))}><option value="">All rows</option><option value="needs-attention">Needs attention</option><option value="not-signed-up">Not signed up</option><option value="restricted">Restricted</option></select></label>
                   <label className="field-control"><span>Cash total</span><select value={tableFilters.cashTotal} onChange={(event) => setTableFilters((current) => ({ ...current, cashTotal: event.target.value as AccountTableFilters["cashTotal"] }))}><option value="">All</option><option value="yes">Included</option><option value="no">Excluded</option></select></label>
                 </div> : null}
-                {(!visualV2 || filterDialogView === "columns") ? <section className="stack-tight" aria-label="Visible account columns">
+                {visualV2 && filterDialogView === "columns" ? <LedgerColumnOrderControls module="accounts" order={columnOrder} onChange={setColumnOrder} presentation={{ isVisible: key => visibleColumnKeys.has(key as AccountColumnKey), onToggleVisibility: key => setVisibleColumnKeys(current => { const next = new Set(current); if (next.has(key as AccountColumnKey)) next.delete(key as AccountColumnKey); else next.add(key as AccountColumnKey); return next; }), widthOf: key => columnWidths[key as AccountColumnKey] ?? defaultAccountColumnWidths[key as AccountColumnKey], onWidthChange: (key, width) => setColumnWidths(current => ({ ...current, [key]: width })), onRestore: () => { setVisibleColumnKeys(new Set(defaultVisibleAccountColumns)); setColumnOrder(ledgerColumnContracts["accounts"].map(column => column.key)); setColumnWidths(defaultAccountColumnWidths); }, restoreId: "accounts.toolbar.restore-columns" }} /> : null}
+            {!visualV2 ? <section className="stack-tight" aria-label="Visible account columns">
                   <strong>Visible columns</strong>
+                  {visualV2 ? <DesignLedgerToolbarAction dataPdId="accounts.toolbar.restore-columns" onClick={() => { setVisibleColumnKeys(new Set(defaultVisibleAccountColumns)); setColumnOrder(ledgerColumnContracts["accounts"].map(column => column.key)); setColumnWidths(defaultAccountColumnWidths); }}>Restore Default Columns</DesignLedgerToolbarAction> : null}
               <LedgerColumnOrderControls module="accounts" order={columnOrder} onChange={setColumnOrder} />
                   <div className="review-chip-row">
                     {tableColumns.map((column) => {
@@ -1830,10 +1832,10 @@ export function AccountsWorkflowShell({ profileId, profileName, initialRecordId,
                 </section> : null}
                 <div className="tracker-nav">
                   {(!visualV2 || filterDialogView === "filters") ? <button className="review-chip" onClick={() => { if (visualV2) clearViewFilters(); else { setTableFilters(emptyAccountTableFilters); setTableMode("All"); setVisibleColumnKeys(new Set(defaultVisibleAccountColumns)); setCurrentPage(1); } }} type="button">Clear filters</button> : null}
-                  <button className="review-chip review-chip-copy" onClick={() => { setCurrentPage(1); setIsFilterModalOpen(false); }} type="button">Done</button>
+                  {!visualV2 ? <button className="review-chip review-chip-copy" onClick={() => { setCurrentPage(1); setIsFilterModalOpen(false); }} type="button">Done</button> : null}
                 </div>
               </section>
-            </div>,
+            </LedgerControlOverlay>,
             document.body,
           )
         : null}

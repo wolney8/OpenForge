@@ -322,7 +322,7 @@ test("settled rows and legacy Casino preparation preserve populated correction g
   const cashDialog = page.getByRole("dialog", { name: "Edit cash adjustment" });
   await cashDialog.locator('[data-pd-id="ledger-editor.tab.notes"]').click();
   await expect(cashDialog.getByRole("textbox", { name: "Description", exact: true })).toBeDisabled();
-  await cashDialog.getByRole("button", { name: "Edit cash-adjustment row" }).click();
+  await cashDialog.getByRole("button", { name: "Review correction" }).click();
   await expect(cashDialog.getByRole("textbox", { name: "Description", exact: true })).toBeEnabled();
   await page.keyboard.press("Escape");
 });

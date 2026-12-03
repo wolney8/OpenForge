@@ -1,4 +1,6 @@
 "use client";
+
+import { LedgerControlOverlay } from "@/components/ledger-control-overlay";
 import { LedgerCompactDate } from "@/components/ledger-compact-date";
 import { ledgerDateSortValue } from "@/lib/ledger-compact-date";
 
@@ -1372,7 +1374,7 @@ export function FreeBetWorkflowShell({
   const hasActiveTableControls = hiddenColumnCount > 0 || tableMode !== "recent" || activeFilterCount > 0;
   const activeTableControlCount = hiddenColumnCount + activeFilterCount + (tableMode !== "recent" ? 1 : 0);
 
-  const hasOpenModal = (!visualV2 && workflowVisible && !cellEditor.active) || isFilterModalOpen || Boolean(outcomeModalState);
+  const hasOpenModal = (!visualV2 && workflowVisible && !cellEditor.active) || (!visualV2 && isFilterModalOpen) || Boolean(outcomeModalState);
 
   useToastDismiss(statusMessage, clearStatusMessage);
   useBodyScrollLock(hasOpenModal);
@@ -3527,7 +3529,7 @@ export function FreeBetWorkflowShell({
               </button>
             ) : null}
           </div>}
-          {visualV2 ? <><DesignLedgerToolbarAction dataPdId="free-bets.toolbar.columns" onClick={() => { setFilterDialogView("columns"); setIsFilterModalOpen(true); }}>Columns</DesignLedgerToolbarAction><DesignLedgerToolbarAction dataPdId="free-bets.toolbar.restore-columns" onClick={() => { setVisibleColumnKeys(new Set(defaultVisibleFreeBetColumns)); setColumnOrder(ledgerColumnContracts["free-bets"].map(column => column.key)); setColumnWidths(defaultFreeBetColumnWidths); }}>Restore Default Columns</DesignLedgerToolbarAction><LedgerSavedViewActions id="free-bets" view={savedView} /></> : null}
+          {visualV2 ? <><DesignLedgerToolbarAction dataPdId="free-bets.toolbar.columns" onClick={() => { setFilterDialogView("columns"); setIsFilterModalOpen(true); }}>Columns</DesignLedgerToolbarAction><LedgerSavedViewActions id="free-bets" view={savedView} /></> : null}
         </DesignLedgerToolbar>
         <LedgerQuickActions
           ledgerType="Free Bets"
@@ -3756,13 +3758,13 @@ export function FreeBetWorkflowShell({
         {visualV2 ? quickViewPanel : null}
       </section> : null}
       {isFilterModalOpen ? (
-        <div className="modal-backdrop" onClick={() => setIsFilterModalOpen(false)}>
+        <LedgerControlOverlay anchorId={filterDialogView === "columns" ? "free-bets.toolbar.columns" : "free-bets.toolbar.filter"} label={filterDialogView === "columns" ? "Columns" : "Filters"} onClose={() => setIsFilterModalOpen(false)} visualV2={visualV2}>
           <section
             aria-label={visualV2 && filterDialogView === "columns" ? "Free Bet column controls" : "Free Bet filter controls"}
-            aria-modal="true"
-            className="modal-panel stack"
+            aria-modal={visualV2 ? undefined : "true"}
+            className={visualV2 ? "modal-panel stack ledger-controls-native" : "modal-panel stack"}
             onClick={(event) => event.stopPropagation()}
-            role="dialog"
+            role={visualV2 ? undefined : "dialog"}
           >
             <div className="workflow-panel-header">
               <div className="stack">
@@ -3958,8 +3960,10 @@ export function FreeBetWorkflowShell({
                 />
               </label>
             </div> : null}
-            {(!visualV2 || filterDialogView === "columns") ? <section className="stack">
+            {visualV2 && filterDialogView === "columns" ? <LedgerColumnOrderControls module="free-bets" order={columnOrder} onChange={setColumnOrder} presentation={{ isVisible: key => visibleColumnKeys.has(key as FreeBetColumnKey), onToggleVisibility: key => toggleColumnVisibility(key as FreeBetColumnKey), widthOf: key => columnWidths[key as FreeBetColumnKey] ?? defaultFreeBetColumnWidths[key as FreeBetColumnKey], onWidthChange: (key, width) => setColumnWidths(current => ({ ...current, [key]: width })), onRestore: () => { setVisibleColumnKeys(new Set(defaultVisibleFreeBetColumns)); setColumnOrder(ledgerColumnContracts["free-bets"].map(column => column.key)); setColumnWidths(defaultFreeBetColumnWidths); }, restoreId: "free-bets.toolbar.restore-columns" }} /> : null}
+            {!visualV2 ? <section className="stack">
               <strong>Visible columns</strong>
+                  {visualV2 ? <DesignLedgerToolbarAction dataPdId="free-bets.toolbar.restore-columns" onClick={() => { setVisibleColumnKeys(new Set(defaultVisibleFreeBetColumns)); setColumnOrder(ledgerColumnContracts["free-bets"].map(column => column.key)); setColumnWidths(defaultFreeBetColumnWidths); }}>Restore Default Columns</DesignLedgerToolbarAction> : null}
               <LedgerColumnOrderControls module="free-bets" order={columnOrder} onChange={setColumnOrder} />
               <div className="review-chip-row">
                 {freeBetTableColumns.map((column) => {
@@ -4002,12 +4006,12 @@ export function FreeBetWorkflowShell({
               >
                 Clear filters
               </button> : null}
-              <button className="modal-primary-button" onClick={() => setIsFilterModalOpen(false)} type="button">
+              {!visualV2 ? <button className="modal-primary-button" onClick={() => setIsFilterModalOpen(false)} type="button">
                 Done
-              </button>
+              </button> : null}
             </div>
           </section>
-        </div>
+        </LedgerControlOverlay>
       ) : null}
 
       {outcomeModalState ? (

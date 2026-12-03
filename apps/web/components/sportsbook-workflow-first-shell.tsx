@@ -1,5 +1,7 @@
 "use client";
 
+import { LedgerControlOverlay } from "@/components/ledger-control-overlay";
+
 import { MultiLayActualEditor, type MultiLayExecution, type MultiLayActual } from "@/components/multi-lay-actual-editor";
 import { AccountReviewButton } from "@/components/account-review-panel";
 import { ModalBoundary } from "@/components/modal-boundary";
@@ -3363,7 +3365,7 @@ export function SportsbookWorkflowShell({ profileId, profileName, initialQuery =
     [visibleColumnKeys, columnOrder]
   );
 
-  const hasOpenModal = (workflowVisible && !cellEditor.active && (!visualV2 || quickCaptureOpen)) || isFilterModalOpen || Boolean(outcomeModalState);
+  const hasOpenModal = (workflowVisible && !cellEditor.active && (!visualV2 || quickCaptureOpen)) || (!visualV2 && isFilterModalOpen) || Boolean(outcomeModalState);
 
   useToastDismiss(statusMessage, clearStatusMessage);
   useBodyScrollLock(hasOpenModal);
@@ -8073,7 +8075,7 @@ export function SportsbookWorkflowShell({ profileId, profileName, initialQuery =
             </button>
             {hasActiveTableControls ? <button aria-label="Clear active sportsbook filters and hidden-column states" className="table-filter-clear" onClick={() => { clearTableFilters(); setVisibleColumnKeys(new Set(defaultVisibleSportsbookColumns)); }} type="button">×</button> : null}
           </div>}
-          {visualV2 ? <><DesignLedgerToolbarAction dataPdId="sportsbook.toolbar.columns" onClick={() => { setFilterDialogView("columns"); setIsFilterModalOpen(true); }}>Columns</DesignLedgerToolbarAction><DesignLedgerToolbarAction dataPdId="sportsbook.toolbar.restore-columns" onClick={() => { setVisibleColumnKeys(new Set(defaultVisibleSportsbookColumns)); setColumnOrder(ledgerColumnContracts["sportsbook-bets"].map(column => column.key)); setColumnWidths(defaultSportsbookColumnWidths); }}>Restore Default Columns</DesignLedgerToolbarAction><LedgerSavedViewActions id="sportsbook-bets" view={savedView} /></> : null}
+          {visualV2 ? <><DesignLedgerToolbarAction dataPdId="sportsbook.toolbar.columns" onClick={() => { setFilterDialogView("columns"); setIsFilterModalOpen(true); }}>Columns</DesignLedgerToolbarAction><LedgerSavedViewActions id="sportsbook-bets" view={savedView} /></> : null}
         </DesignLedgerToolbar>
         <LedgerQuickActions
           ledgerType="Sportsbook"
@@ -8334,13 +8336,13 @@ export function SportsbookWorkflowShell({ profileId, profileName, initialQuery =
       </section> : null}
 
       {isFilterModalOpen ? (
-        <div className="modal-backdrop" onClick={() => setIsFilterModalOpen(false)}>
+        <LedgerControlOverlay anchorId={filterDialogView === "columns" ? "sportsbook.toolbar.columns" : "sportsbook.toolbar.filter"} label={filterDialogView === "columns" ? "Columns" : "Filters"} onClose={() => setIsFilterModalOpen(false)} visualV2={visualV2}>
           <section
             aria-label={visualV2 && filterDialogView === "columns" ? "Sportsbook column controls" : "Sportsbook filter controls"}
-            aria-modal="true"
-            className="modal-panel stack"
+            aria-modal={visualV2 ? undefined : "true"}
+            className={visualV2 ? "modal-panel stack ledger-controls-native" : "modal-panel stack"}
             onClick={(event) => event.stopPropagation()}
-            role="dialog"
+            role={visualV2 ? undefined : "dialog"}
           >
             <div className="workflow-panel-header">
               <div className="stack">
@@ -8525,8 +8527,10 @@ export function SportsbookWorkflowShell({ profileId, profileName, initialQuery =
                 />
               </label>
             </div> : null}
-            {(!visualV2 || filterDialogView === "columns") ? <section className="stack">
+            {visualV2 && filterDialogView === "columns" ? <LedgerColumnOrderControls module="sportsbook-bets" order={columnOrder} onChange={setColumnOrder} presentation={{ isVisible: key => visibleColumnKeys.has(key as SportsbookColumnKey), onToggleVisibility: key => toggleColumnVisibility(key as SportsbookColumnKey), widthOf: key => columnWidths[key as SportsbookColumnKey] ?? defaultSportsbookColumnWidths[key as SportsbookColumnKey], onWidthChange: (key, width) => setColumnWidths(current => ({ ...current, [key]: width })), onRestore: () => { setVisibleColumnKeys(new Set(defaultVisibleSportsbookColumns)); setColumnOrder(ledgerColumnContracts["sportsbook-bets"].map(column => column.key)); setColumnWidths(defaultSportsbookColumnWidths); }, restoreId: "sportsbook.toolbar.restore-columns" }} /> : null}
+            {!visualV2 ? <section className="stack">
               <strong>Visible columns</strong>
+                  {visualV2 ? <DesignLedgerToolbarAction dataPdId="sportsbook.toolbar.restore-columns" onClick={() => { setVisibleColumnKeys(new Set(defaultVisibleSportsbookColumns)); setColumnOrder(ledgerColumnContracts["sportsbook-bets"].map(column => column.key)); setColumnWidths(defaultSportsbookColumnWidths); }}>Restore Default Columns</DesignLedgerToolbarAction> : null}
               <LedgerColumnOrderControls module="sportsbook-bets" order={columnOrder} onChange={setColumnOrder} />
               <div className="review-chip-row">
                 {sportsbookTableColumns.map((column) => {
@@ -8562,12 +8566,12 @@ export function SportsbookWorkflowShell({ profileId, profileName, initialQuery =
               {(!visualV2 || filterDialogView === "filters") ? <button className="button-link" onClick={clearTableFilters} type="button">
                 Clear filters
               </button> : null}
-              <button className="modal-primary-button" onClick={() => setIsFilterModalOpen(false)} type="button">
+              {!visualV2 ? <button className="modal-primary-button" onClick={() => setIsFilterModalOpen(false)} type="button">
                 Done
-              </button>
+              </button> : null}
             </div>
           </section>
-        </div>
+        </LedgerControlOverlay>
       ) : null}
 
       {multiProfileCopySource ? (

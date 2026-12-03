@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { apiBaseUrl } from "@/lib/api";
 import { DesignLedgerToolbarAction } from "@/components/design-ledger-screen";
+import { LabLedgerIcon, LabLedgerMenu } from "@/components/design-lab-ledger-controls";
+import controlStyles from "@/components/design-lab-ledger-controls.module.css";
+import labStyles from "@/components/design-lab-connected.module.css";
 import { ledgerColumnContracts, ledgerHideableColumns } from "@/lib/ledger-column-contracts";
 import type { CombinedLedgerModule } from "@/lib/profile-scope";
 
@@ -106,16 +109,30 @@ export function useLedgerSavedView(module: CombinedLedgerModule, profileId: stri
 }
 
 export function LedgerSavedViewActions({ view, id }: { view: ReturnType<typeof useLedgerSavedView>; id: string }) {
+  const [activePanel, setActivePanel] = useState<"views" | null>(null);
   if (!ledgerSavedViewsEnabled) return null;
-  return <>
+  return <div className={controlStyles.viewGroup}><LabLedgerMenu active={activePanel} dataPdId={`${id}.views`} icon="bookmark" id="views" label="My Views" onChange={setActivePanel}>
+    <p className={controlStyles.hint}>Save the working layout, or explicitly load your saved view.</p>
+    <div className={controlStyles.panelActions}>
     <DesignLedgerToolbarAction dataPdId={`${id}.save-view`} disabled={view.busy || view.loading} onClick={() => void view.save()}>Save View</DesignLedgerToolbarAction>
     <DesignLedgerToolbarAction dataPdId={`${id}.load-view`} disabled={view.busy || view.loading || !view.hasSaved} onClick={() => void view.load()}>Load Saved View</DesignLedgerToolbarAction>
     {view.message && (view.message.includes("failed") || view.message.includes("unavailable") || view.message.includes("changed")) ? <DesignLedgerToolbarAction dataPdId={`${id}.retry-view-read`} onClick={view.retry}>Retry saved view read</DesignLedgerToolbarAction> : null}
-    {view.message ? <span className="ledger-saved-view-status" aria-live="polite" role={view.message.includes("failed") || view.message.includes("unavailable") || view.message.includes("changed") ? "alert" : "status"}>{view.message}</span> : null}
-  </>;
+    </div>
+  </LabLedgerMenu>
+    {view.message ? <span className={controlStyles.status} aria-live="polite" role={view.message.includes("failed") || view.message.includes("unavailable") || view.message.includes("changed") ? "alert" : "status"}>{view.message}</span> : null}
+  </div>;
 }
 
-export function LedgerColumnOrderControls({ module, order, onChange }: { module: CombinedLedgerModule; order: string[]; onChange: (order: string[]) => void }) {
+export type LedgerColumnPresentation = {
+  isVisible: (key: string) => boolean;
+  onToggleVisibility: (key: string) => void;
+  widthOf: (key: string) => number;
+  onWidthChange: (key: string, width: number) => void;
+  onRestore: () => void;
+  restoreId: string;
+};
+
+export function LedgerColumnOrderControls({ module, order, onChange, presentation }: { module: CombinedLedgerModule; order: string[]; onChange: (order: string[]) => void; presentation?: LedgerColumnPresentation }) {
   const labels = new Map(ledgerColumnContracts[module].map(column => [column.key, column.label]));
   const movable = order.filter(key => key !== "actions" && labels.has(key));
   const move = (from: string, to: string) => {
@@ -127,6 +144,26 @@ export function LedgerColumnOrderControls({ module, order, onChange }: { module:
     onChange(reconcileLedgerOrder(module, next));
   };
   if (!ledgerSavedViewsEnabled) return null;
+  if (presentation) return <div aria-label="Column order" data-pd-id={`${module}.column-order`}>
+    <p className={controlStyles.hint}>Choose which columns to show. Required columns stay visible and Actions stays last.</p>
+    <div aria-label="Keyboard column controls" className={controlStyles.columns} role="group">{movable.map((key, index) => {
+      const label = labels.get(key) ?? key;
+      const visible = presentation.isVisible(key);
+      const required = !ledgerHideableColumns[module].has(key);
+      const width = presentation.widthOf(key);
+      const resize = (delta: number) => presentation.onWidthChange(key, Math.max(96, Math.min(2000, width + delta)));
+      return <div className={controlStyles.column} draggable key={key} onDragStart={event => event.dataTransfer.setData("text/plain", key)} onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); move(event.dataTransfer.getData("text/plain"), key); }}>
+        <label className={controlStyles.visibility}><input aria-label={label} checked={visible} disabled={required} onChange={() => presentation.onToggleVisibility(key)} type="checkbox"/><span>{label}{required ? <small aria-hidden="true"> · Required</small> : null}</span></label>
+        {visible ? <div aria-label={`${label} layout`} className={controlStyles.columnActions} role="group">
+          <button aria-disabled={index === 0} aria-label={`Move ${label} left`} className={controlStyles.step} onClick={() => { if (index > 0) move(key, movable[index - 1]); }} type="button"><LabLedgerIcon name="arrow_back"/></button>
+          <button aria-disabled={index === movable.length - 1} aria-label={`Move ${label} right`} className={controlStyles.step} onClick={() => { if (index < movable.length - 1) move(key, movable[index + 1]); }} type="button"><LabLedgerIcon name="arrow_forward"/></button>
+          <button aria-disabled={width <= 96} aria-label={`Narrow ${label}`} className={controlStyles.step} onClick={() => { if (width > 96) resize(-20); }} type="button"><LabLedgerIcon name="remove"/></button>
+          <button aria-disabled={width >= 2000} aria-label={`Widen ${label}`} className={controlStyles.step} onClick={() => { if (width < 2000) resize(20); }} type="button"><LabLedgerIcon name="add"/></button>
+        </div> : null}
+      </div>;
+    })}</div>
+    <div className={controlStyles.panelActions}><button className={labStyles.secondaryButton} data-pd-id={presentation.restoreId} onClick={presentation.onRestore} type="button">Restore Default Columns</button></div>
+  </div>;
   return <div aria-label="Column order" className="ledger-column-order" data-pd-id={`${module}.column-order`}>
     <strong>Column order</strong>
     <p>Drag a column, or use Move left and Move right. Actions stays last.</p>

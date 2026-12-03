@@ -93,16 +93,19 @@ for (const module of ["sportsbook-bets", "free-bets", "casino-offers", "each-way
     await expect(toolbar).toBeVisible({ timeout: 45_000 });
     await expect(toolbar.getByRole("button", { name: "Filters", exact: true })).toBeVisible();
     await expect(toolbar.getByRole("button", { name: "Columns", exact: true })).toBeVisible();
-    await expect(toolbar.getByRole("button", { name: "Restore Default Columns", exact: true })).toBeVisible();
+    await expect(toolbar.getByRole("button", { name: "My Views", exact: true })).toBeVisible();
     await expect(toolbar).not.toHaveClass(/sportsbook-review-bar/);
     await toolbar.getByRole("button", { name: "Columns", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: /column controls/ });
-    await expect(dialog.getByText("Visible columns")).toBeVisible();
+    const dialog = page.locator('[data-pd-id$="toolbar.columns.panel"]');
+    await expect(dialog.getByRole("button", { name: "Restore Default Columns" })).toBeVisible();
     await expect(dialog.getByText("Filter records", { exact: true })).toHaveCount(0);
-    const closeName = { "sportsbook-bets": "Close Sportsbook column controls", "free-bets": "Close Free Bet column controls", "casino-offers": "Close Casino column controls", "each-way-extra-places": "Close Extra Place column controls", "cash-adjustments": "Close Cash Adjustment column controls" }[module];
-    await dialog.getByRole("button", { name: closeName, exact: true }).click();
+    await dialog.getByRole("button", { name: "Close Columns", exact: true }).click();
     const pager = page.locator('[data-pd-id$=".pagination.top"]').first();
-    await expect(pager).toContainText(/Showing \d+–\d+ of \d+/);
+    await expect(pager).toContainText(/Showing \d+–\d+ of \d+|No results/);
+    if (await pager.getByText("No results").count()) {
+      await expect(pager.getByRole("button", { name: "Previous" })).toHaveCount(0);
+      await expect(pager.getByRole("button", { name: "Next" })).toHaveCount(0);
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   });
 }
@@ -115,7 +118,7 @@ test("combined ledgers keep owned rows with separate filters, columns and one pa
     await toolbar.getByRole("button", { name: "Filters", exact: true }).click();
     await expect(page.locator(`[data-pd-id="combined.${module}.sort"]`)).toBeVisible();
     await toolbar.getByRole("button", { name: "Columns", exact: true }).click();
-    await expect(page.locator(`[data-pd-id="combined.${module}.control-panel"]`)).toContainText("Visible columns");
+    await expect(page.locator(`[data-pd-id="combined.${module}.columns.panel"]`).getByRole("button", { name: "Restore Default Columns" })).toBeVisible();
     await expect(page.locator(`[data-pd-id="combined.${module}.pagination.top"]`)).toBeVisible({ timeout: 45_000 });
     await expect(page.locator(`[data-pd-id="combined.${module}.table-scroll"] thead th`).last()).toHaveText("Actions");
   }

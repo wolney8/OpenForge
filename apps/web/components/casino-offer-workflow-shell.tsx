@@ -1,4 +1,6 @@
 "use client";
+
+import { LedgerControlOverlay } from "@/components/ledger-control-overlay";
 import { LedgerCompactDate } from "@/components/ledger-compact-date";
 import { ledgerDateSortValue } from "@/lib/ledger-compact-date";
 
@@ -1899,7 +1901,7 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
   const hasActiveTableControls = hiddenColumnCount > 0 || tableMode !== "recent" || activeFilterCount > 0;
   const activeTableControlCount = hiddenColumnCount + activeFilterCount + (tableMode !== "recent" ? 1 : 0);
 
-  const hasOpenModal = (!visualV2 && workflowVisible && !cellEditor.active) || isQuickAddOpen || isFilterModalOpen || Boolean(outcomeModalState);
+  const hasOpenModal = (!visualV2 && workflowVisible && !cellEditor.active) || isQuickAddOpen || (!visualV2 && isFilterModalOpen) || Boolean(outcomeModalState);
 
   useToastDismiss(statusMessage, clearStatusMessage);
   useBodyScrollLock(hasOpenModal);
@@ -3793,7 +3795,7 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
             <button aria-label="Open casino-offer filter and column controls" className={`icon-button table-filter-button${hasActiveTableControls ? " has-active-table-controls" : ""}`} onClick={() => setIsFilterModalOpen(true)} title="Filter and columns" type="button"><svg aria-hidden="true" className="table-filter-icon" fill="none" viewBox="0 0 24 24"><path d="M4 6h16l-6.5 7.3v4.9l-3 1.8v-6.7L4 6Z" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" /></svg>{hasActiveTableControls ? <span aria-label={`${activeTableControlCount} active table controls`} className="table-filter-badge">{activeTableControlCount > 9 ? "9+" : activeTableControlCount}</span> : null}</button>
             {hasActiveTableControls ? <button aria-label="Clear active casino-offer filters and hidden-column states" className="table-filter-clear" onClick={() => { clearTableFilters(); setVisibleColumnKeys(new Set(defaultVisibleCasinoColumns)); }} type="button">×</button> : null}
           </div>}
-          {visualV2 ? <><DesignLedgerToolbarAction dataPdId="casino-offers.toolbar.columns" onClick={() => { setFilterDialogView("columns"); setIsFilterModalOpen(true); }}>Columns</DesignLedgerToolbarAction><DesignLedgerToolbarAction dataPdId="casino-offers.toolbar.restore-columns" onClick={() => { setVisibleColumnKeys(new Set(defaultVisibleCasinoColumns)); setColumnOrder(ledgerColumnContracts["casino-offers"].map(column => column.key)); setColumnWidths(defaultCasinoColumnWidths); }}>Restore Default Columns</DesignLedgerToolbarAction><LedgerSavedViewActions id="casino-offers" view={savedView} /></> : null}
+          {visualV2 ? <><DesignLedgerToolbarAction dataPdId="casino-offers.toolbar.columns" onClick={() => { setFilterDialogView("columns"); setIsFilterModalOpen(true); }}>Columns</DesignLedgerToolbarAction><LedgerSavedViewActions id="casino-offers" view={savedView} /></> : null}
         </DesignLedgerToolbar>
         {!tableCollapsed ? (
           <>
@@ -4000,13 +4002,13 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
         {visualV2 ? quickViewPanel : null}
       </section> : null}
       {isFilterModalOpen ? (
-        <div className="modal-backdrop" onClick={() => setIsFilterModalOpen(false)}>
+        <LedgerControlOverlay anchorId={filterDialogView === "columns" ? "casino-offers.toolbar.columns" : "casino-offers.toolbar.filter"} label={filterDialogView === "columns" ? "Columns" : "Filters"} onClose={() => setIsFilterModalOpen(false)} visualV2={visualV2}>
           <section
             aria-label={visualV2 && filterDialogView === "columns" ? "Casino Offer column controls" : "Casino Offer filter controls"}
-            aria-modal="true"
-            className="modal-panel stack"
+            aria-modal={visualV2 ? undefined : "true"}
+            className={visualV2 ? "modal-panel stack ledger-controls-native" : "modal-panel stack"}
             onClick={(event) => event.stopPropagation()}
-            role="dialog"
+            role={visualV2 ? undefined : "dialog"}
           >
             <div className="workflow-panel-header">
               <div className="stack">
@@ -4131,8 +4133,10 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
                 />
               </label>
             </div> : null}
-            {(!visualV2 || filterDialogView === "columns") ? <section className="stack">
+            {visualV2 && filterDialogView === "columns" ? <LedgerColumnOrderControls module="casino-offers" order={columnOrder} onChange={setColumnOrder} presentation={{ isVisible: key => visibleColumnKeys.has(key as CasinoColumnKey), onToggleVisibility: key => toggleColumnVisibility(key as CasinoColumnKey), widthOf: key => columnWidths[key as CasinoColumnKey] ?? defaultCasinoColumnWidths[key as CasinoColumnKey], onWidthChange: (key, width) => setColumnWidths(current => ({ ...current, [key]: width })), onRestore: () => { setVisibleColumnKeys(new Set(defaultVisibleCasinoColumns)); setColumnOrder(ledgerColumnContracts["casino-offers"].map(column => column.key)); setColumnWidths(defaultCasinoColumnWidths); }, restoreId: "casino-offers.toolbar.restore-columns" }} /> : null}
+            {!visualV2 ? <section className="stack">
               <strong>Visible columns</strong>
+                  {visualV2 ? <DesignLedgerToolbarAction dataPdId="casino-offers.toolbar.restore-columns" onClick={() => { setVisibleColumnKeys(new Set(defaultVisibleCasinoColumns)); setColumnOrder(ledgerColumnContracts["casino-offers"].map(column => column.key)); setColumnWidths(defaultCasinoColumnWidths); }}>Restore Default Columns</DesignLedgerToolbarAction> : null}
               <LedgerColumnOrderControls module="casino-offers" order={columnOrder} onChange={setColumnOrder} />
               <div className="review-chip-row">
                 {casinoTableColumns.map((column) => {
@@ -4173,12 +4177,12 @@ export function CasinoOfferWorkflowShell({ profileId, profileName, initialQuery 
               >
                 Clear filters
               </button> : null}
-              <button className="modal-primary-button" onClick={() => setIsFilterModalOpen(false)} type="button">
+              {!visualV2 ? <button className="modal-primary-button" onClick={() => setIsFilterModalOpen(false)} type="button">
                 Done
-              </button>
+              </button> : null}
             </div>
           </section>
-        </div>
+        </LedgerControlOverlay>
       ) : null}
 
       {outcomeModalState ? (
