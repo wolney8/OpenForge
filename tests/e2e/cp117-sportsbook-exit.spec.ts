@@ -1,0 +1,215 @@
+import { expect, test } from "@playwright/test";
+
+const profile = "profile-demo-001";
+const owned = `/profiles/${profile}/tracker/sportsbook-bets`;
+const authURL = process.env.OPENFORGE_CP117_AUTH_URL ?? "http://127.0.0.1:9127/";
+
+test.beforeEach(async ({ page }) => {
+  const health = await (await page.request.get("/api/healthz")).json();
+  expect(health.database_classification).toBe("isolated");
+  await page.addInitScript(() => localStorage.setItem("pd-required-storage-notice", "acknowledged"));
+  await page.goto(authURL);
+  const range = await page.request.put("/api/fund-manager/preferences/selected-range", { data: { selected_range_preset: "All Dates", selected_range_custom_start: null, selected_range_custom_end: null } });
+  expect(range.ok()).toBeTruthy();
+});
+
+test("Sportsbook exit: untouched owned Edit returns without a dirty prompt", async ({ page }) => {
+  for (const record of ["SB-SEED-001", "CP117-CELL-001"]) {
+    await page.goto(`${owned}?record=${record}`);
+    const workbench = page.locator('[data-pd-id="sportsbook.editor.workbench-surface"]');
+    await expect(workbench).toBeVisible();
+    await workbench.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: /unsaved/i })).toHaveCount(0);
+    await expect(workbench).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`${owned}$`));
+  }
+});
+
+test("Sportsbook exit: untouched combined Edit returns directly to filtered combined ledger", async ({ page }) => {
+  const combined = `/tracker/sportsbook-bets?profile=${profile}&q=Synthetic%20cell%20review&f_status=Prospecting`;
+  let savedViewWrites = 0;
+  page.on("request", request => { if (request.url().includes("/ledger-views/") && request.method() !== "GET") savedViewWrites++; });
+  await page.goto(combined);
+  await page.locator('[data-pd-id="combined.sportsbook-bets.columns"]').click();
+  await page.locator('[data-pd-id="sportsbook-bets.column-order"]').getByRole("button", { name: "Move Settles right" }).click();
+  await page.locator('[data-pd-id="combined.sportsbook-bets.columns"]').click();
+  await expect(page.locator("table.data-table thead th").nth(1)).not.toContainText("Settles");
+  const row = page.locator('[data-pd-id="combined.sportsbook-bets.table-scroll"] tbody tr', { hasText: "Synthetic cell review" }).first();
+  await expect(row).toBeVisible();
+  await row.locator("a").first().click();
+  const workbench = page.locator('[data-pd-id="sportsbook.editor.workbench-surface"]');
+  await expect(workbench).toBeVisible();
+  await workbench.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: /unsaved/i })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/tracker\/sportsbook-bets\?.*profile=.*q=Synthetic.*f_status=Prospecting/);
+  await expect(page.locator("table.data-table thead th").nth(1)).not.toContainText("Settles");
+  expect(savedViewWrites).toBe(0);
+  await row.locator("a").first().click();
+  await expect(workbench).toBeVisible();
+  await workbench.locator('[data-pd-id="bet-workbench.stage.offer"]').click();
+  const offer = workbench.getByLabel("Offer Name", { exact: true });
+  const original = await offer.inputValue();
+  await offer.fill(`${original} draft`);
+  await workbench.getByRole("button", { name: "Cancel", exact: true }).click();
+  const guard = page.getByRole("dialog", { name: /unsaved/i });
+  await expect(guard).toBeVisible();
+  await guard.getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(offer).toHaveValue(`${original} draft`);
+  await workbench.getByRole("button", { name: "Cancel", exact: true }).click();
+  await guard.getByRole("button", { name: "Discard changes" }).click();
+  await expect(page).toHaveURL(/\/tracker\/sportsbook-bets\?.*profile=.*q=Synthetic.*f_status=Prospecting/);
+  await expect(page.locator("table.data-table thead th").nth(1)).not.toContainText("Settles");
+  expect(savedViewWrites).toBe(0);
+  await row.locator("a").first().click();
+  await expect(workbench).toBeVisible();
+  await workbench.locator('[data-pd-id="bet-workbench.stage.offer"]').click();
+  await expect(workbench.getByLabel("Offer Name", { exact: true })).toHaveValue(original);
+  await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Sportsbook Bets" }).click();
+  await expect(page).toHaveURL(new RegExp(`${owned}$`));
+});
+
+test("Sportsbook exit: owned Edit saves Offer Name, then restores it through the Workbench", async ({ page }) => {
+  await page.goto(`${owned}?record=CP117-CELL-001`);
+  const workbench = page.locator('[data-pd-id="sportsbook.editor.workbench-surface"]');
+  await expect(workbench).toBeVisible();
+  await workbench.locator('[data-pd-id="bet-workbench.stage.offer"]').click();
+  const offer = workbench.getByLabel("Offer Name", { exact: true });
+  const original = await offer.inputValue();
+  const changed = `${original} exit check`;
+  await offer.fill(changed);
+  await workbench.getByRole("button", { name: "Save Existing Bet" }).click();
+  await expect(workbench).toHaveCount(0);
+  await page.goto(`${owned}?record=CP117-CELL-001`);
+  await expect(workbench).toBeVisible();
+  await workbench.locator('[data-pd-id="bet-workbench.stage.offer"]').click();
+  await expect(offer).toHaveValue(changed);
+  await offer.fill(original);
+  await workbench.getByRole("button", { name: "Save Existing Bet" }).click();
+  await expect(workbench).toHaveCount(0);
+  await page.goto(`${owned}?record=CP117-CELL-001`);
+  await expect(offer).toHaveValue(original);
+  await workbench.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: /unsaved/i })).toHaveCount(0);
+});
+
+test("Sportsbook exit: untouched selected-row Workbench stays clean after source refresh", async ({ page }) => {
+  await page.goto(owned);
+  await expect(page.locator(".ledger-loading-overlay")).toHaveCount(0);
+  await page.locator('[data-pd-id="sportsbook.toolbar.columns"]').click();
+  await page.locator('[data-pd-id="sportsbook-bets.column-order"]').getByRole("button", { name: "Move Settles right" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.locator('[data-pd-id="sportsbook.toolbar.columns.panel"]')).toHaveCount(0);
+  await expect(page.locator("table.data-table thead th").first()).not.toContainText("Settles");
+  await page.getByRole("searchbox", { name: "Search sportsbook rows" }).fill("Synthetic cell review 1");
+  await page.locator('td[data-ledger-column="event_name"]', { hasText: "Synthetic cell review 1" }).click();
+  await page.locator('[data-pd-id="sportsbook.toolbar.open-selected"]').click();
+  const workbench = page.locator('[data-pd-id="sportsbook.editor.workbench-surface"]');
+  await expect(workbench).toBeVisible();
+  await page.waitForTimeout(500);
+  await workbench.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: /unsaved/i })).toHaveCount(0);
+  await expect(workbench).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`${owned}$`));
+  await expect(page.getByRole("searchbox", { name: "Search sportsbook rows" })).toHaveValue("Synthetic cell review 1");
+  await expect(page.locator("table.data-table thead th").first()).not.toContainText("Settles");
+  await expect(page.locator('[data-pd-id="sportsbook.toolbar.open-selected"]')).toBeFocused();
+});
+
+test("Sportsbook exit: owned dirty Cancel retains or discards the actual Offer Name draft", async ({ page }) => {
+  await page.goto(`${owned}?record=CP117-CELL-001`);
+  const workbench = page.locator('[data-pd-id="sportsbook.editor.workbench-surface"]');
+  await expect(workbench).toBeVisible();
+  await workbench.locator('[data-pd-id="bet-workbench.stage.offer"]').click();
+  const offer = workbench.getByLabel("Offer Name", { exact: true });
+  const original = await offer.inputValue();
+  await offer.fill(`${original} unsaved`);
+  await workbench.getByRole("button", { name: "Cancel", exact: true }).click();
+  const guard = page.getByRole("dialog", { name: /unsaved/i });
+  await expect(guard).toBeVisible();
+  await guard.getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(offer).toHaveValue(`${original} unsaved`);
+  await workbench.getByRole("button", { name: "Cancel", exact: true }).click();
+  await guard.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`${owned}$`));
+  await page.goto(`${owned}?record=CP117-CELL-001`);
+  await expect(offer).toHaveValue(original);
+});
+
+test("Sportsbook exit: Today inspector returns to its scoped working view and Free Bet opens under the same Profile", async ({ page }) => {
+  const id = "CP117-CELL-001";
+  const now = new Date().toISOString();
+  await page.route("**/fund-manager/notifications", route => route.fulfill({ status: 200, json: [
+    { audience: "fund_manager", security_tag: "fund_manager_only", kind: "task", task_state: "new", notification_id: id, notification_type: "settlement_review", title: "Review synthetic Sportsbook exit", ledger_label: "Sportsbook Bets", bookmaker_label: "Bookmaker A", message: "Synthetic review", profile_id: profile, profile_name: "Subscriber Alpha", record_id: id, due_at: now, settles_at: "", created_at: now, href: `${owned}?record=${id}`, completion_href: "", tone: "warning" },
+    { audience: "fund_manager", security_tag: "fund_manager_only", kind: "task", task_state: "new", notification_id: "CP117-FB-001", notification_type: "settlement_review", title: "Review synthetic Free Bet", ledger_label: "Free Bets", bookmaker_label: "Bookmaker A", message: "Synthetic review", profile_id: profile, profile_name: "Subscriber Alpha", record_id: "CP117-FB-001", due_at: now, settles_at: "", created_at: now, href: `/profiles/${profile}/tracker/free-bets?record=CP117-FB-001`, completion_href: "", tone: "warning" },
+  ] }));
+  await page.goto(`/tasks?scope=${profile}`);
+  await page.locator('[data-pd-id="tasks.v2.filter-toggle"]').click();
+  await page.locator('[data-pd-id="tasks.search"]').fill("synthetic");
+  await page.locator(`[data-pd-id="tasks.v2.row.${id}"]`).click();
+  await page.locator('[data-pd-id="tasks.v2.inspector"]').getByRole("link", { name: "Open Bet" }).click();
+  const workbench = page.locator('[data-pd-id="sportsbook.editor.workbench-surface"]');
+  await expect(workbench).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`${owned}\\?record=${id}`));
+  await workbench.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/tasks\\?scope=${profile}$`));
+  await expect(page.locator('[data-pd-id="tasks.search"]')).toHaveValue("synthetic");
+  await expect(page.locator('[data-pd-id="tasks.v2.inspector"]')).toBeVisible();
+  await page.locator('[data-pd-id="tasks.v2.inspector"]').getByRole("link", { name: "Open Bet" }).click();
+  await expect(workbench).toBeVisible();
+  await workbench.locator('[data-pd-id="bet-workbench.stage.offer"]').click();
+  const offer = workbench.getByLabel("Offer Name", { exact: true });
+  await offer.fill("Synthetic Today unsaved exit");
+  await workbench.getByRole("button", { name: "Cancel", exact: true }).click();
+  const guard = page.getByRole("dialog", { name: /unsaved/i });
+  await expect(guard).toBeVisible();
+  await guard.getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(offer).toHaveValue("Synthetic Today unsaved exit");
+  await workbench.getByRole("button", { name: "Cancel", exact: true }).click();
+  await guard.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/tasks\\?scope=${profile}$`));
+  await expect(page.locator('[data-pd-id="tasks.search"]')).toHaveValue("synthetic");
+  await page.locator('[data-pd-id="tasks.v2.row.CP117-FB-001"]').click();
+  await page.locator('[data-pd-id="tasks.v2.inspector"]').getByRole("link", { name: "Open Free Bet" }).click();
+  await expect(page).toHaveURL(new RegExp(`/profiles/${profile}/tracker/free-bets\\?record=CP117-FB-001`));
+});
+
+test("Sportsbook exit: untouched partial and multi-lay records remain clean", async ({ page }) => {
+  for (const [suffix, strategy, extra] of [
+    ["PARTIAL", "Partial Lay", JSON.stringify([{ id: "leg-1", label: "Lay leg 1", layOdds: "2.20", exchangeName: "Matchbook", matchedStake: "5.00", isFinal: false }])],
+    ["MULTI", "Multilay", JSON.stringify([{ id: "outcome1", label: "A", layOdds: "2.5", commission: "0.05", calculationVersion: "multi-lay-v2", backingType: "normal" }, { id: "outcome2", label: "B", layOdds: "3", commission: "0.02" }])],
+  ] as const) {
+    const id = `CP117-EXIT-${suffix}-${Date.now()}`;
+    const created = await page.request.post(`/api/profiles/${profile}/sportsbook-bets`, { data: {
+      sportsbook_bet_id: id, event_name: `Synthetic exit ${suffix}`, offer_text: "Synthetic source",
+      offer_name: `Synthetic ${suffix} offer`, bookmaker: "Bookmaker A", offer_type: "Bet & Get",
+      bet_type: "Single", fixture_type: "Football", market: "Match Odds", status: strategy === "Multilay" ? "Prospecting" : "Placed",
+      result: "Pending", back_stake: "10.00", back_odds: "2.10", match_strategy: strategy,
+      lay_odds_1: strategy === "Multilay" ? "2.5" : "2.20", lay_actual: strategy === "Multilay" ? "" : "8.00", lay_matched_stake_1: strategy === "Multilay" ? "" : "5.00", requested_lay_stake: strategy === "Multilay" ? null : "8.00",
+      lay_commission_1: strategy === "Multilay" ? "0.05" : "0.02", exchange_name: "Matchbook", multi_lay_outcome_1_name: strategy === "Multilay" ? "A" : "",
+      multi_lay_outcomes_json: extra, date_settled: "2026-11-29T15:00",
+    } });
+    expect(created.status(), await created.text()).toBe(201);
+    await page.goto(`${owned}?record=${id}`);
+    const workbench = page.locator('[data-pd-id="sportsbook.editor.workbench-surface"]');
+    await expect(workbench).toBeVisible();
+    await workbench.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: /unsaved/i })).toHaveCount(0);
+    await expect(workbench).toHaveCount(0);
+  }
+});
+
+test("Sportsbook exit: every seeded existing lifecycle opens and cancels cleanly", async ({ page }) => {
+  test.setTimeout(120_000);
+  const response = await page.request.get(`/api/profiles/${profile}/sportsbook-bets`);
+  expect(response.ok()).toBeTruthy();
+  const rows = await response.json() as Array<{ sportsbook_bet_id: string }>;
+  expect(rows.length).toBeGreaterThan(0);
+  for (const row of rows) {
+    await page.goto(`${owned}?record=${encodeURIComponent(row.sportsbook_bet_id)}`);
+    const workbench = page.locator('[data-pd-id="sportsbook.editor.workbench-surface"]');
+    await expect(workbench).toBeVisible();
+    await workbench.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: /unsaved/i }), row.sportsbook_bet_id).toHaveCount(0);
+    await expect(workbench).toHaveCount(0);
+  }
+});

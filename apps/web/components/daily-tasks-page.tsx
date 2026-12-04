@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { SPORTSBOOK_TODAY_RETURN_KEY, SPORTSBOOK_TODAY_RETURN_READY_KEY } from "@/lib/sportsbook-workbench-navigation";
 import { LedgerLoadingIndicator } from "@/components/ledger-loading-indicator";
 import { LedgerPagination } from "@/components/ledger-pagination";
 import { DesignTodayBoard, DesignTodayDetail, DesignTodayFilters, DesignTodayTaskRow, DesignTodayToolbar, DesignTodayViewToggle, designTodayBoardColumnClass, designTodayBoardControlsClass, designTodayBoardDrawerClass, designTodayBoardWithDetailClass, designTodayBulkTrackClass, designTodayCollectionFooterClass, designTodayCollectionHeadingClass, designTodayContentClass, designTodayDetailActionsClass, designTodayDetailPaneClass, designTodayDetailTextClass, designTodayMobileDetailClass, designTodayOpportunitySummaryClass, designTodayPaginationClass, designTodayPrimaryActionClass, designTodayPriorityGroupClass, designTodayPropertiesClass, designTodayQueueClass, designTodayRootClass, designTodayStateEditorClass, designTodaySuggestionTriggerClass, designTodayTaskCollectionClass, designTodayTaskListClass, designTodayTaskWithActionClass, designTodayToolButtonClass, designTodayWithDetailClass } from "@/components/design-today-task-row";
@@ -98,13 +99,38 @@ type WorkIntent = { work_state: TaskWorkState; blocked_reason: string | null; re
 type WorkQueue = { task: DailyTaskView; desired: WorkIntent; revision: number; running: boolean; lastRow: TaskAnnotation | null };
 const opportunityAnnotationExtensionEnabled = process.env.NEXT_PUBLIC_OPENFORGE_OPPORTUNITY_TASK_ANNOTATIONS_ENABLED === "true";
 const opportunityPersonalReviewEnabled = process.env.NEXT_PUBLIC_OPENFORGE_OPPORTUNITY_PERSONAL_REVIEW_ENABLED === "true";
+type TodayReturnView = {
+  scope: string | null; dueState: DailyTaskDueState; query: string; profileId: string;
+  bookmaker: string; notificationType: string; source: DailyTaskSource | "all";
+  sort: DailyTaskSort; page: number; pageSize: number; layout: "List" | "Board";
+  collection: "all" | "tracked"; filtersOpen: boolean; suggestionsOpen: boolean;
+  inspectedTaskId: string;
+};
+
+function peekSportsbookTodayReturn(scope: string | null): TodayReturnView | null {
+  if (typeof window === "undefined") return null;
+  const stored = sessionStorage.getItem(SPORTSBOOK_TODAY_RETURN_KEY);
+  const ready = sessionStorage.getItem(SPORTSBOOK_TODAY_RETURN_READY_KEY);
+  if (!stored || !ready?.startsWith("/tasks")) return null;
+  try {
+    const value = JSON.parse(stored) as TodayReturnView;
+    return value.scope === scope ? value : null;
+  } catch { return null; }
+}
 
 export function DailyTasksPage({ uxV2 = false }: { uxV2?: boolean }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const globalProfileScope = searchParams.get("scope");
+  const [sportsbookReturnView] = useState(() => uxV2 ? peekSportsbookTodayReturn(globalProfileScope) : null);
+  useEffect(() => {
+    if (!uxV2) return;
+    sessionStorage.removeItem(SPORTSBOOK_TODAY_RETURN_KEY);
+    sessionStorage.removeItem(SPORTSBOOK_TODAY_RETURN_READY_KEY);
+  }, [uxV2]);
   const deepLinkedOpportunity = searchParams.get("opportunity") ?? "";
   const initialCollection = searchParams.get("collection") === "tracked" ? "tracked" : "all";
+  const returnedRoute = useRef({ scope: globalProfileScope, collection: initialCollection, opportunity: deepLinkedOpportunity });
   const refreshVersionRef = useRef(0);
   const stateRequestVersionRef = useRef(0);
   const stateMutationPendingRef = useRef(false);
@@ -115,24 +141,24 @@ export function DailyTasksPage({ uxV2 = false }: { uxV2?: boolean }) {
   const [bookmakerCatalogue, setBookmakerCatalogue] = useState<MasterAccountCatalogueRecord[]>([]);
   const [viewState, setViewState] = useState(initialViewState);
   const [now, setNow] = useState(() => new Date());
-  const [dueState, setDueState] = useState<DailyTaskDueState>("today");
-  const [query, setQuery] = useState("");
-  const [profileId, setProfileId] = useState("all");
-  const [bookmaker, setBookmaker] = useState("all");
-  const [notificationType, setNotificationType] = useState("all");
-  const [source, setSource] = useState<DailyTaskSource | "all">("all");
-  const [sort, setSort] = useState<DailyTaskSort>("priority");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(uxV2 ? 8 : 16);
+  const [dueState, setDueState] = useState<DailyTaskDueState>(sportsbookReturnView?.dueState ?? "today");
+  const [query, setQuery] = useState(sportsbookReturnView?.query ?? "");
+  const [profileId, setProfileId] = useState(sportsbookReturnView?.profileId ?? "all");
+  const [bookmaker, setBookmaker] = useState(sportsbookReturnView?.bookmaker ?? "all");
+  const [notificationType, setNotificationType] = useState(sportsbookReturnView?.notificationType ?? "all");
+  const [source, setSource] = useState<DailyTaskSource | "all">(sportsbookReturnView?.source ?? "all");
+  const [sort, setSort] = useState<DailyTaskSort>(sportsbookReturnView?.sort ?? "priority");
+  const [page, setPage] = useState(sportsbookReturnView?.page ?? 1);
+  const [pageSize, setPageSize] = useState(sportsbookReturnView?.pageSize ?? (uxV2 ? 8 : 16));
   const [isLoading, setIsLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [isPersistingState, setIsPersistingState] = useState(false);
   const [openingId, setOpeningId] = useState("");
   const [actionError, setActionError] = useState("");
-  const [inspectedTaskId, setInspectedTaskId] = useState("");
+  const [inspectedTaskId, setInspectedTaskId] = useState(sportsbookReturnView?.inspectedTaskId ?? "");
   const [inspectedOpportunityKey, setInspectedOpportunityKey] = useState(() => searchParams.get("opportunity") ?? "");
-  const [layout, setLayout] = useState<"List" | "Board">("List");
-  const [collection, setCollection] = useState<"all" | "tracked">("all");
+  const [layout, setLayout] = useState<"List" | "Board">(sportsbookReturnView?.layout ?? "List");
+  const [collection, setCollection] = useState<"all" | "tracked">(sportsbookReturnView?.collection ?? "all");
   const [annotations, setAnnotations] = useState<TaskAnnotation[] | null>(null);
   const [trackingPending, setTrackingPending] = useState(false);
   const [sourceHistoryOpen, setSourceHistoryOpen] = useState<boolean | null>(null);
@@ -146,8 +172,8 @@ export function DailyTasksPage({ uxV2 = false }: { uxV2?: boolean }) {
   const annotationsWriteEpochRef = useRef(0);
   const annotationsReadIdRef = useRef(0);
   const activeTaskIdRef = useRef("");
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(sportsbookReturnView?.filtersOpen ?? false);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(sportsbookReturnView?.suggestionsOpen ?? false);
   const [opportunityLimit, setOpportunityLimit] = useState(5);
   const [opportunityState, setOpportunityState] = useState<{ status: "loading" | "ready" | "error"; rows: OwnedOpportunity[]; failed: string[]; error: string }>({ status: "loading", rows: [], failed: [], error: "" });
   const [narrow, setNarrow] = useState(false);
@@ -231,14 +257,16 @@ export function DailyTasksPage({ uxV2 = false }: { uxV2?: boolean }) {
   }, [uxV2]);
   useEffect(() => {
     if (!uxV2) return;
+    if (sportsbookReturnView && returnedRoute.current.collection === initialCollection && returnedRoute.current.opportunity === deepLinkedOpportunity) return;
     const frame = requestAnimationFrame(() => { setCollection(initialCollection); setPage(1); setInspectedTaskId(""); setInspectedOpportunityKey(deepLinkedOpportunity); });
     return () => cancelAnimationFrame(frame);
-  }, [deepLinkedOpportunity, initialCollection, uxV2]);
+  }, [deepLinkedOpportunity, initialCollection, sportsbookReturnView, uxV2]);
   useEffect(() => {
     if (!uxV2) return;
+    if (sportsbookReturnView && returnedRoute.current.scope === globalProfileScope && returnedRoute.current.opportunity === deepLinkedOpportunity) return;
     const frame = requestAnimationFrame(() => { setProfileId(globalProfileScope ?? "all"); setPage(1); setInspectedTaskId(""); setInspectedOpportunityKey(deepLinkedOpportunity); });
     return () => cancelAnimationFrame(frame);
-  }, [deepLinkedOpportunity, globalProfileScope, uxV2]);
+  }, [deepLinkedOpportunity, globalProfileScope, sportsbookReturnView, uxV2]);
   useEffect(() => {
     const showActionable = () => {
       setDueState("today"); setQuery(""); setProfileId(globalProfileScope ?? "all"); setBookmaker("all");
@@ -565,7 +593,14 @@ export function DailyTasksPage({ uxV2 = false }: { uxV2?: boolean }) {
       }
       void persistState(markNotificationsRead(viewStateRef.current, [fresh], new Date()), "Unable to mark this task as read.");
       beginRouteTransition();
-      router.push(fresh.href);
+      const destination = new URL(fresh.href, window.location.origin);
+      if (destination.origin === window.location.origin && /^\/profiles\/[^/]+\/tracker\/sportsbook-bets$/.test(destination.pathname)) {
+        destination.searchParams.set("source", "tasks");
+        sessionStorage.setItem(SPORTSBOOK_TODAY_RETURN_KEY, JSON.stringify({ scope: globalProfileScope, dueState, query, profileId, bookmaker, notificationType, source, sort, page, pageSize, layout, collection, filtersOpen, suggestionsOpen, inspectedTaskId } satisfies TodayReturnView));
+      }
+      router.push(destination.origin === window.location.origin && /^\/profiles\/[^/]+\/tracker\/sportsbook-bets$/.test(destination.pathname)
+        ? `${destination.pathname}${destination.search}${destination.hash}`
+        : fresh.href);
     } catch (error) {
       if (requestVersion === refreshVersionRef.current) {
         setNotifications([]);

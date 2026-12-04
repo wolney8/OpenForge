@@ -16,7 +16,7 @@ import { acknowledgedTaskAnnotationRows, loadTaskAnnotations, mergeTaskAnnotatio
 import { TrackedTaskCard } from "@/components/tracked-task-card";
 import { loadTrackedTaskContext, trackedTaskKey, type TrackedTaskContext } from "@/lib/tracked-task-context";
 import { isCombinedLedgerModule, safeCombinedLedgerReturn, scopedGlobalHref } from "@/lib/profile-scope";
-import { SPORTSBOOK_RETURN_TO_LEDGER_EVENT } from "@/lib/sportsbook-workbench-navigation";
+import { SPORTSBOOK_EXIT_TO_ORIGIN_EVENT, SPORTSBOOK_RETURN_TO_LEDGER_EVENT, SPORTSBOOK_TODAY_RETURN_READY_KEY } from "@/lib/sportsbook-workbench-navigation";
 import { SHOW_TRACKED_TASKS_BANNER_EVENT, TRACKED_BANNER_VISIBILITY_EVENT, trackedBannerIsHidden } from "@/components/tracked-tasks-banner";
 
 const originStorageKey = "plum-duff:ux-v2-source-origin";
@@ -239,6 +239,25 @@ export function FundManagerUxV2Breadcrumbs({ profileId, profileName }: { profile
   const [sportsbookWorkbenchContext, setSportsbookWorkbenchContext] = useState<string | null>(null);
   const [ledgerWorkbenchOpen, setLedgerWorkbenchOpen] = useState(false);
   const [combinedSportsbookReturn, setCombinedSportsbookReturn] = useState<string | null>(null);
+  useEffect(() => {
+    const exitToOrigin = () => {
+      if (!profileId || !pathname.endsWith("/tracker/sportsbook-bets")) return;
+      const query = new URLSearchParams(window.location.search);
+      const combined = safeCombinedLedgerReturn("sportsbook-bets", query.get("returnTo") ?? undefined);
+      const today = query.get("source") === "tasks" && origin?.href.startsWith("/tasks") ? origin : null;
+      const destination = combined ?? today?.href ?? `/profiles/${encodeURIComponent(profileId)}/tracker/sportsbook-bets`;
+      if (today) {
+        sessionStorage.setItem(scrollRestoreKey, JSON.stringify({ href: today.href, y: today.scrollY }));
+        sessionStorage.setItem(SPORTSBOOK_TODAY_RETURN_READY_KEY, today.href);
+      }
+      if (destination !== `${window.location.pathname}${window.location.search}`) {
+        beginRouteTransition();
+        router.replace(destination);
+      }
+    };
+    window.addEventListener(SPORTSBOOK_EXIT_TO_ORIGIN_EVENT, exitToOrigin);
+    return () => window.removeEventListener(SPORTSBOOK_EXIT_TO_ORIGIN_EVENT, exitToOrigin);
+  }, [origin, pathname, profileId, router]);
   useEffect(() => {
     const onContext = (event: Event) => setSportsbookWorkbenchContext((event as CustomEvent<string | null>).detail);
     window.addEventListener("pd:sportsbook-workbench-context", onContext);

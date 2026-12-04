@@ -74,7 +74,7 @@ import {
 import { EditorSection } from "@/components/editor-section";
 import { DesignFinancialOutcomeSurface, DesignFinancialWorkbenchFooter, financialWorkbenchHeaderClass, financialWorkbenchSurfaceClass, financialWorkbenchPrimaryActionClass, financialWorkbenchSecondaryActionClass } from "@/components/design-financial-workbench-layout";
 import { DesignBetWorkbenchContext, DesignBetWorkbenchGrid, DesignBetWorkbenchLeg, DesignBetWorkbenchPlacementDetails, DesignBetWorkbenchProtectedActions, DesignBetWorkbenchProtectedNotice, DesignBetWorkbenchRecordedLegs, DesignBetWorkbenchSummary, DesignBetWorkbenchStageRail, designBetWorkbenchEntryClass } from "@/components/design-bet-workbench-presentation";
-import { SPORTSBOOK_RETURN_TO_LEDGER_EVENT } from "@/lib/sportsbook-workbench-navigation";
+import { SPORTSBOOK_EXIT_TO_ORIGIN_EVENT, SPORTSBOOK_RETURN_TO_LEDGER_EVENT } from "@/lib/sportsbook-workbench-navigation";
 import { sportsbookComparisonScenarios } from "@/lib/sportsbook-outcome-comparison";
 import { EditorValidationBanner } from "@/components/editor-validation-banner";
 import { FinancialValue, FinancialValueReplayRow } from "@/components/financial-value";
@@ -5859,6 +5859,7 @@ export function SportsbookWorkflowShell({ profileId, profileName, initialQuery =
     setTableCollapsed(false);
     setStatusMessage("");
     restoreEditorReturnFocus();
+    if (visualV2) window.dispatchEvent(new Event(SPORTSBOOK_EXIT_TO_ORIGIN_EVENT));
   }
 
   const onBreadcrumbReturn = useEffectEvent(() => {

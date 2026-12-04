@@ -1,5 +1,16 @@
 # Plum Duff UI Change Register
 
+## 4 December Sportsbook Workbench exit — #118
+
+| ID | Area and requested outcome | Status |
+| --- | --- | --- |
+| PD-FIX-694 | Existing Sportsbook Edit opened from owned and combined ledgers must cancel without an unsaved prompt when untouched, while a real draft still triggers Keep editing / Discard. | NEEDS VERIFICATION — the reported false prompt did not reproduce in the isolated signed-in browser for seeded, Prospecting, Placed partial-lay, multi-lay or settled records, including toolbar entry and source refresh. The dirty comparator and guard were left intact. Real Offer Name edits did trigger the guard and Discard retained the persisted value. The normal-owner record that produced the report was not read or mutated. |
+| PD-FIX-695 | Sportsbook Cancel / Discard returns directly to combined, owned or Today origin with working view intact; keep deliberate owning-ledger navigation distinct. | COMPLETE in isolated candidate — a one-time guarded exit routes to validated combined `returnTo`, recorded Today origin, or the same owned ledger. Combined search, Status filter and unsaved column order survived without a preference write; owned search/temporary order and Today scope/filter/inspector survived. Save and flag-OFF paths are unchanged. Normal app deployment is explicitly held. |
+
+The isolated browser failed before repair on owned and combined exit destinations, which kept the Workbench URL or required a second breadcrumb click. The corrected return uses the existing combined return token and a one-use Today view snapshot. Owner acceptance and the unreproduced false-dirty signature remain separate.
+
+Executed candidate checks: Sportsbook exit 8/8, focused existing breadcrumb/guard 6/6, web units 779/779, typecheck and production build passed. Changed-source lint exited with zero errors; the large Sportsbook source retained seven unrelated warnings. Flag-OFF rollback passed 9/10: the unchanged synthetic Profile-directory fixture still lacks the expected `Captured` row. A final focused 3/3 rerun verified owned focus restoration plus combined and Today returns after the last source edit. No normal app restart, API/database write or deployment occurred.
+
 ## 3 December ledger rollout regression batch — #118
 
 | ID | Area and requested outcome | Status |
