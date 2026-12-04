@@ -160,6 +160,7 @@ test("proposal exposes all warnings and cumulative partial-lay actions without c
 test("proposed date, Back and Status cells retain separate targets and strict input validation", async ({ page }) => {
   await page.goto("/design-lab/sportsbook-proposals?amendment=operations");
   const ledger = page.locator('[data-pd-id="lab.proposal.ledger"]');
+  const primaryRow = ledger.locator('[data-pd-id="lab.proposal.row.DEMO-001"]');
   const dateCell = ledger.locator('[data-pd-id="lab.proposal.row.DEMO-001"] td').first();
   const date = dateCell.getByRole("button", { name: "Edit Settles date and time" });
   const warning = dateCell.getByRole("button", { name: "Show 3 recorded warnings" });
@@ -169,7 +170,7 @@ test("proposed date, Back and Status cells retain separate targets and strict in
   await dateCell.getByLabel("Settles date and time").fill("2026-11-21T19:30");
   await dateCell.getByRole("button", { name: "Apply date" }).click();
   await expect(date).toContainText("Sat 21st Nov - 19:30");
-  await ledger.getByRole("button", { name: /Back not recorded/ }).click();
+  await primaryRow.getByRole("button", { name: /Back not recorded/ }).click();
   await expect(ledger.getByRole("region", { name: "Back Bet actions" })).toContainText("independent");
   await ledger.getByRole("button", { name: "Show missing Back evidence" }).click();
   await expect(ledger.getByRole("button", { name: "Review Back confirmation in Placement" })).toBeDisabled();
@@ -179,7 +180,7 @@ test("proposed date, Back and Status cells retain separate targets and strict in
   const placement = page.locator('[data-pd-id="lab.proposal.operations"]');
   await expect(placement.getByLabel("Actual Back stake")).toBeFocused();
   await returnFromProposalWorkbench(page);
-  await ledger.getByRole("button", { name: "Placed" }).click();
+  await primaryRow.getByRole("button", { name: "Placed" }).click();
   await expect(ledger.getByRole("region", { name: "Status actions" })).toContainText("requires a recorded result");
   await ledger.getByRole("button", { name: "Review settlement in Finish" }).click();
   await expect(placement.getByRole("combobox", { name: "Status" })).toBeFocused();
