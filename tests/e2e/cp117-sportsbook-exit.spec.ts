@@ -213,3 +213,103 @@ test("Sportsbook exit: every seeded existing lifecycle opens and cancels cleanly
     await expect(workbench).toHaveCount(0);
   }
 });
+
+test("Sportsbook exit: a persisted reviewed lay plan does not dirty untouched Matching", async ({ page }) => {
+  const accountsResponse = await page.request.get(`/api/profiles/${profile}/accounts`);
+  expect(accountsResponse.ok()).toBeTruthy();
+  const accounts = await accountsResponse.json() as Array<{ account_id: string; account: string; type: string }>;
+  const exchange = accounts.find(row => row.type === "Exchange" && row.account === "Matchbook");
+  expect(exchange).toBeTruthy();
+  const commissionsResponse = await page.request.get(`/api/profiles/${profile}/exchange-commissions`);
+  expect(commissionsResponse.ok()).toBeTruthy();
+  const commissions = await commissionsResponse.json() as Array<{ exchange_name: string; commission_rate: string }>;
+  const commission = commissions.find(row => row.exchange_name === exchange!.account)?.commission_rate;
+  expect(commission).toBeTruthy();
+  const id = `CP117-EXIT-PLAN-${Date.now()}`;
+  console.log(`Synthetic reviewed-plan record: ${id}`);
+  const plan = {
+    schema_version: "lay-plan-v1", revision: 0, calculation_contract_version: "workbook-reference-v1",
+    backing_basis: "Normal", back_stake: "10.00", back_odds: "2.10", lay_odds: "2.12",
+    selected_strategy: "Standard", custom_lay_stake: "", exchange_name: exchange!.account,
+    exchange_account_id: exchange!.account_id, commission_units: "ratio", commission,
+    commission_origin: "default", reviewed_planned_lay_stake: "", source_identity: "", source_checksum: "",
+  };
+  const created = await page.request.post(`/api/profiles/${profile}/sportsbook-bets`, { data: {
+    sportsbook_bet_id: id, event_name: "Synthetic reviewed plan exit", offer_text: "Synthetic source",
+    offer_name: "Synthetic plan offer", bookmaker: "Bookmaker A", offer_type: "Bet & Get",
+    bet_type: "Single", fixture_type: "Football", market: "Match Odds", status: "Prospecting",
+    result: "Pending", back_stake: "10.00", back_odds: "2.10", match_strategy: "Standard",
+    lay_odds_1: "2.12", exchange_name: exchange!.account, lay_plan_json: JSON.stringify(plan),
+    date_settled: "2026-11-29T15:00",
+  } });
+  expect(created.status(), await created.text()).toBe(201);
+  const record = await (await page.request.get(`/api/profiles/${profile}/sportsbook-bets/${id}`)).json() as { lay_plan_json: string };
+  expect(JSON.parse(record.lay_plan_json)).toMatchObject({ oddsmatcher_source: null, reviewed_planned_lay_stake: expect.any(String) });
+  const preview = page.waitForResponse(response => response.url().includes("/fund-manager/calculators/matched-betting/preview") && response.ok());
+  await page.goto(`${owned}?record=${id}`);
+  const workbench = page.locator('[data-pd-id="sportsbook.editor.workbench-surface"]');
+  await expect(workbench).toBeVisible();
+  await expect(page.locator('[data-pd-id="sportsbook.matching.core-planner"]')).toBeVisible();
+  await preview;
+  await workbench.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: /unsaved/i })).toHaveCount(0);
+  await expect(workbench).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`${owned}$`));
+  const unchanged = await (await page.request.get(`/api/profiles/${profile}/sportsbook-bets/${id}`)).json() as { lay_plan_json: string; offer_name: string };
+  expect(unchanged.lay_plan_json).toBe(record.lay_plan_json);
+
+  const combined = `/tracker/sportsbook-bets?profile=${profile}&q=Synthetic%20reviewed%20plan%20exit&f_status=Prospecting`;
+  await page.goto(combined);
+  const row = page.locator('[data-pd-id="combined.sportsbook-bets.table-scroll"] tbody tr', {
+    has: page.getByRole("link", { name: new RegExp(`Open ${id} in`) }),
+  });
+  await expect(row).toBeVisible();
+  await row.locator("a").first().click();
+  await expect(workbench).toBeVisible();
+  await workbench.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: /unsaved/i })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/tracker\/sportsbook-bets\?.*profile=.*q=Synthetic.*f_status=Prospecting/);
+
+  await row.locator("a").first().click();
+  await expect(workbench).toBeVisible();
+  await workbench.locator('[data-pd-id="bet-workbench.stage.offer"]').click();
+  const offer = workbench.getByLabel("Offer Name", { exact: true });
+  const original = await offer.inputValue();
+  expect(original).toBe(unchanged.offer_name);
+  await offer.fill(`${original} unsaved`);
+  await workbench.getByRole("button", { name: "Cancel", exact: true }).click();
+  const guard = page.getByRole("dialog", { name: /unsaved/i });
+  await expect(guard).toBeVisible();
+  await guard.getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(offer).toHaveValue(`${original} unsaved`);
+  await workbench.getByRole("button", { name: "Cancel", exact: true }).click();
+  await guard.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(page).toHaveURL(/\/tracker\/sportsbook-bets\?.*profile=.*q=Synthetic.*f_status=Prospecting/);
+  await row.locator("a").first().click();
+  await expect(workbench).toBeVisible();
+  await workbench.locator('[data-pd-id="bet-workbench.stage.offer"]').click();
+  await expect(offer).toHaveValue(original);
+  await offer.fill(`${original} saved`);
+  await workbench.getByRole("button", { name: "Save Existing Bet" }).click();
+  await expect(workbench).toHaveCount(0);
+  await page.goto(`${owned}?record=${id}`);
+  await expect(workbench).toBeVisible();
+  await workbench.locator('[data-pd-id="bet-workbench.stage.offer"]').click();
+  await expect(offer).toHaveValue(`${original} saved`);
+  await offer.fill(original);
+  await workbench.getByRole("button", { name: "Save Existing Bet" }).click();
+  await expect(workbench).toHaveCount(0);
+  await page.goto(`${owned}?record=${id}`);
+  await expect(workbench).toBeVisible();
+  await workbench.locator('[data-pd-id="bet-workbench.stage.offer"]').click();
+  await expect(offer).toHaveValue(original);
+  await workbench.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: /unsaved/i })).toHaveCount(0);
+  await page.goto(`${owned}?record=${id}`);
+  await expect(workbench).toBeVisible();
+  await workbench.locator('[data-pd-id="bet-workbench.stage.matching"]').click();
+  const layOdds = workbench.locator('[data-pd-id="sportsbook.matching.core-planner.paired-segments"]').getByLabel("Lay odds", { exact: true });
+  await layOdds.fill("2.13");
+  await workbench.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: /unsaved/i })).toBeVisible();
+});

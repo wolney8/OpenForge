@@ -87,6 +87,9 @@ export function CoreLayPlanner({ accounts, basis, defaultCommission, exchangeCom
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(true);
   const requestVersion = useRef(0);
+  // A reference refresh is read-only. Only a deliberate planning edit may replace
+  // the server-reviewed plan in the Workbench draft.
+  const planningEdited = useRef(false);
   const callbacks = useRef({ onPatch, onValidity });
   useEffect(() => { callbacks.current = { onPatch, onValidity }; }, [onPatch, onValidity]);
   const planRef = useRef(savedPlan);
@@ -164,7 +167,9 @@ export function CoreLayPlanner({ accounts, basis, defaultCommission, exchangeCom
           source_identity:previous?.source_identity ?? "", source_checksum:previous?.source_checksum ?? "",
         };
         setPreview(result); setBusy(false);
-        callbacks.current.onPatch({ lay_plan_json:JSON.stringify(plan), match_strategy:strategy });
+        if (!savedPlan || (planningEdited.current && !reviewedInputsUnchanged)) {
+          callbacks.current.onPatch({ lay_plan_json:JSON.stringify(plan), match_strategy:strategy });
+        }
         callbacks.current.onValidity(true);
       } catch (failure) {
         if (version !== requestVersion.current || controller.signal.aborted) return;
@@ -176,7 +181,7 @@ export function CoreLayPlanner({ accounts, basis, defaultCommission, exchangeCom
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestKey, validInputs]);
 
-  function invalidate() { requestVersion.current += 1; setBusy(true); callbacks.current.onValidity(false); }
+  function invalidate() { planningEdited.current = true; requestVersion.current += 1; setBusy(true); callbacks.current.onValidity(false); }
   function patch(values: Partial<CoreForm>) {
     if (Object.entries(values).every(([key,value]) => form[key as keyof CoreForm] === value)) return;
     invalidate(); onPatch(values);
