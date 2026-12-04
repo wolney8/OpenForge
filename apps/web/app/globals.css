@@ -6335,6 +6335,16 @@ html[data-theme="dark"] .notification-count-badge {
   box-shadow: 0 18px 36px rgba(20, 31, 42, 0.22);
 }
 
+html[data-ux-shell="v2"] .status-toast {
+  box-shadow: none;
+}
+
+/* A retained toast must not cover the Workbench's bottom action row. */
+html[data-ux-shell="v2"] .ux-v2-main:has([data-pd-id$=".editor.workbench-surface"]) .status-toast {
+  top: 5.5rem;
+  bottom: auto;
+}
+
 .status-toast-success {
   border-color: color-mix(in srgb, var(--success) 48%, var(--outline));
   background: color-mix(in srgb, var(--success) 18%, var(--surface-strong));
@@ -6352,6 +6362,7 @@ html[data-theme="dark"] .notification-count-badge {
 
 .status-toast-message {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .status-toast-dismiss {
@@ -8606,7 +8617,7 @@ html[data-theme="dark"] .table-chip-strategy-multilay-underlay {
 }
 
 .accounts-page-shell,
-.accounts-page-shell > *,
+.accounts-page-shell > :not(.status-toast),
 .accounts-page-shell .sportsbook-page-shell,
 .accounts-page-shell [data-pd-id="accounts.filtered-results"] {
   box-sizing: border-box;
