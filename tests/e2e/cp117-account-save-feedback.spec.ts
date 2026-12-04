@@ -149,6 +149,28 @@ test("Accounts rejected Save retains its draft and retry records one balance cha
   }
 });
 
+test("invalid Account inline amount blocks direct footer Save without an API write", async ({ page }) => {
+  const original = (await (await page.request.get(accountUrl)).json() as { current_balance: string }).current_balance;
+  const historyBefore = await (await page.request.get(`${accountUrl}/history`)).json() as unknown[];
+  let writes = 0;
+  page.on("request", request => { if (request.url().includes(accountUrl) && request.method() === "PUT") writes += 1; });
+  await page.goto(editorUrl);
+  const editor = page.locator('[data-pd-id="accounts.editor.workbench-surface"]');
+  const money = editor.locator('[data-pd-id="accounts.editor.context.current_balance"]');
+  await money.getByRole("button", { name: "Edit Current balance" }).dblclick();
+  await money.getByRole("textbox", { name: "Current balance" }).fill("1.234");
+  await editor.locator('[data-pd-id="accounts.editor.footer"] button[type="submit"]').click();
+  await expect(editor).toBeVisible();
+  await expect(money.getByRole("textbox", { name: "Current balance" })).toHaveValue("1.234");
+  await expect(money.getByRole("alert")).toContainText("at most two decimal places");
+  expect(writes).toBe(0);
+  expect((await (await page.request.get(accountUrl)).json() as { current_balance: string }).current_balance).toBe(original);
+  expect(await (await page.request.get(`${accountUrl}/history`)).json() as unknown[]).toHaveLength(historyBefore.length);
+  await money.getByRole("textbox", { name: "Current balance" }).press("Escape");
+  await editor.locator('[data-pd-id="accounts.editor.footer"]').getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(editor).toHaveCount(0);
+});
+
 test("Accounts pending Save blocks a rapid repeat activation", async ({ page }) => {
   const original = (await (await page.request.get(accountUrl)).json() as { current_balance: string }).current_balance;
   const historyBefore = await (await page.request.get(`${accountUrl}/history`)).json() as unknown[];

@@ -1,5 +1,11 @@
 # Plum Duff UI Change Register
 
+## 4 December isolated Operations evidence guard — #118
+
+| ID | Area and requested outcome | Status |
+| --- | --- | --- |
+| PD-FIX-703 | Synthetic Operations Back confirmation and Save must require actual stake and accepted odds, use current record/Profile evidence, and refresh Back warnings after valid confirmation. Keep partial Lay separate and protected Status review guarded. | COMPLETE for the isolated proposal correction — signed-in pre-fix DEMO-003 capture showed both Back inputs blank, confirmation disabled and `Save Existing Bet` falsely announcing “Synthetic review saved.” The preview now reuses the strict money and native odds validators at confirmation and Save, retains invalid drafts, prevents Save-and-close on rejection, and invalidates confirmation when either Back input changes. Valid confirmation updates the keyed Back warning immediately; DEMO-003 retains only its separate Lay Stake warning when that evidence is missing. Final-source browser run: 18/18 Operations and Account tests passed; flag-OFF: 9/10, with the previously recorded missing `Captured` fixture in the Profile directory check. Checks cover blank, Lay-only, partial, invalid amount, invalid odds, valid confirmation, post-confirmation clearing, Placed/Pending settlement block, Settled correction handoff, record/Profile context, guarded Cancel, keyboard and 390px containment. No native financial write was made or authorised. |
+
 ## 4 December isolated Accounts feedback, Sportsbook QA and Operations review — #118
 
 | ID | Area and requested outcome | Status |

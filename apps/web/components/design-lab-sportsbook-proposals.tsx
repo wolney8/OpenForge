@@ -13,7 +13,8 @@ import { DesignPageHead } from "@/components/design-ledger-screen";
 import { DesignLabSelect } from "@/components/design-lab-select";
 import { DesignOfferDetailsCellFields } from "@/components/design-offer-details-cell-fields";
 import { formatFinancialValue } from "@/lib/financial-display";
-import { normalizeMoneyInput } from "@/lib/decimal-input";
+import { getMoneyInputErrors, normalizeMoneyInput } from "@/lib/decimal-input";
+import { getSportsbookOddsInputError } from "@/lib/sportsbook-odds-input";
 import { useUnsavedChangesGuard } from "@/lib/use-unsaved-changes-guard";
 import { formatCompactLedgerDate } from "@/lib/ledger-compact-date";
 import { getPartialLayExecutionSummary } from "@/lib/sportsbook-table-workflow";
@@ -44,6 +45,16 @@ const warningPreviewRows = [
 ] as const;
 type WarningPreviewRow = (typeof warningPreviewRows)[number];
 type WarningPreviewKey = WarningPreviewRow["key"];
+
+function backEvidenceIssue(stake: string, odds: string): { field: "stake" | "odds"; message: string } | null {
+  const amount = normalizeMoneyInput(stake.trim());
+  if (amount === "") return { field: "stake", message: "Actual Back stake is not recorded." };
+  if (getMoneyInputErrors({ actual_back_stake: stake }, ["actual_back_stake"]).actual_back_stake || amount === null || Number(amount) <= 0)
+    return { field: "stake", message: "Enter a positive actual Back stake with at most two decimal places." };
+  if (odds.trim() === "") return { field: "odds", message: "Accepted Back odds are not recorded." };
+  const oddsError = getSportsbookOddsInputError(odds.trim(), { required: true });
+  return oddsError ? { field: "odds", message: `Accepted Back odds: ${oddsError}` } : null;
+}
 
 /** Separate, synthetic proposal state. The approved /design-lab route is untouched. */
 export function DesignLabSportsbookProposals({ initialAmendment, initialPartialLegOpen = false }: { initialAmendment: SportsbookProposalId; initialPartialLegOpen?: boolean }) {
@@ -98,6 +109,8 @@ export function DesignLabSportsbookProposals({ initialAmendment, initialPartialL
   const warningTriggerRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [operationWorkbenchOpen, setOperationWorkbenchOpen] = useState(initialPartialLegOpen);
   const [operationWarningFocus, setOperationWarningFocus] = useState<"request" | "back" | "status" | "match" | null>(null);
+  const [operationEntryIntent, setOperationEntryIntent] = useState<"request" | "back" | "status" | "match" | null>(null);
+  const [operationSaveError, setOperationSaveError] = useState("");
   const [operationBaseline, setOperationBaseline] = useState<string | null>(null);
   const [operationExitConfirm, setOperationExitConfirm] = useState(false);
   const [savedOperationDrafts, setSavedOperationDrafts] = useState<Record<string, { request: string; backStake: string; backOdds: string; status: string; result: string }>>({});
@@ -130,7 +143,10 @@ export function DesignLabSportsbookProposals({ initialAmendment, initialPartialL
     legs: recordedLegs,
   });
   const warningCount = Number(!requestedLayRecorded || !laySummary.hasReachedTarget) + Number(!backConfirmed) + 1;
-  const warningCountForRow = (row: WarningPreviewRow) => row.key === "profile-a::DEMO-001" ? warningCount : row.warnings === 2 && savedOperationDrafts[row.key]?.request ? 1 : row.warnings;
+  const rowBackConfirmed = (row: WarningPreviewRow) => row.key === "profile-a::DEMO-001" ? backConfirmed : row.status === "Settled" || Boolean(secondaryBackConfirmed[row.key]);
+  const warningCountForRow = (row: WarningPreviewRow) => row.key === "profile-a::DEMO-001" ? warningCount
+    : row.status === "Settled" ? 0
+      : Number(!rowBackConfirmed(row)) + Number(row.warnings === 2 && !savedOperationDrafts[row.key]?.request);
   const filteredWarningRows = warningPreviewRows.filter(row =>
     (scope === "all" || row.key.startsWith(scope + "::")) &&
     (row.event.toLowerCase().includes(warningQuery.toLowerCase()) || row.profile.toLowerCase().includes(warningQuery.toLowerCase()) || row.record.toLowerCase().includes(warningQuery.toLowerCase())));
@@ -149,15 +165,19 @@ export function DesignLabSportsbookProposals({ initialAmendment, initialPartialL
     status: activeOperationRow.status,
     result: activeOperationRow.status === "Settled" ? "Back Won" : "Pending",
   };
-  const updateSecondaryOperationDraft = (field: keyof typeof secondaryOperationDraft, value: string) =>
+  const updateSecondaryOperationDraft = (field: keyof typeof secondaryOperationDraft, value: string) => {
     setSecondaryOperationDrafts(current => ({ ...current, [operationReviewKey]: { ...secondaryOperationDraft, [field]: value } }));
+    if (field === "backStake" || field === "backOdds") setSecondaryBackConfirmed(current => ({ ...current, [operationReviewKey]: false }));
+    setOperationSaveError("");
+  };
   const operationSnapshot = (rowKey: WarningPreviewKey) => JSON.stringify(rowKey === "profile-a::DEMO-001"
     ? { rowKey, requestedLayRecorded, requestedLayStake, actualBackStakeDraft, acceptedBackOddsDraft, backConfirmed, recordedLegs, finishStatusDraft, finishResultDraft }
     : { rowKey, backConfirmed: secondaryBackConfirmed[rowKey] ?? false, draft: secondaryOperationDrafts[rowKey] ?? { request: warningPreviewRows.find(row => row.key === rowKey)?.warnings === 2 ? "" : "8.00", backStake: warningPreviewRows.find(row => row.key === rowKey)?.warnings === 1 ? "" : "10.00", backOdds: warningPreviewRows.find(row => row.key === rowKey)?.warnings === 1 ? "" : "2.00", status: warningPreviewRows.find(row => row.key === rowKey)?.status ?? "Placed", result: warningPreviewRows.find(row => row.key === rowKey)?.status === "Settled" ? "Back Won" : "Pending" } });
-  const backStake = normalizeMoneyInput(actualBackStakeDraft.trim());
-  const backEvidenceAvailable = backStake !== null && backStake !== "" && Number(backStake) > 0 && /^\d+(?:\.\d{1,2})?$/.test(acceptedBackOddsDraft.trim()) && Number(acceptedBackOddsDraft) > 1;
-  const secondaryBackStake = normalizeMoneyInput(secondaryOperationDraft.backStake.trim());
-  const activeBackEvidenceAvailable = operationReviewKey === "profile-a::DEMO-001" ? backEvidenceAvailable : secondaryBackStake !== null && secondaryBackStake !== "" && Number(secondaryBackStake) > 0 && /^\d+(?:\.\d{1,2})?$/.test(secondaryOperationDraft.backOdds.trim()) && Number(secondaryOperationDraft.backOdds) > 1;
+  const backEvidenceAvailable = backEvidenceIssue(actualBackStakeDraft, acceptedBackOddsDraft) === null;
+  const activeBackEvidenceIssue = operationReviewKey === "profile-a::DEMO-001"
+    ? backEvidenceIssue(actualBackStakeDraft, acceptedBackOddsDraft)
+    : backEvidenceIssue(secondaryOperationDraft.backStake, secondaryOperationDraft.backOdds);
+  const activeBackEvidenceAvailable = activeBackEvidenceIssue === null;
   const activeBackConfirmed = operationReviewKey === "profile-a::DEMO-001" ? backConfirmed : secondaryBackConfirmed[operationReviewKey] ?? activeOperationRow.status === "Settled";
   const openOperationStage = (rowKey: WarningPreviewKey, nextStage: number, focus: "request" | "back" | "status" | "match" | null = null) => {
     if (!warningPreviewRows.some(row => row.key === rowKey) || (scope !== "all" && !rowKey.startsWith(`${scope}::`))) return;
@@ -166,6 +186,9 @@ export function DesignLabSportsbookProposals({ initialAmendment, initialPartialL
     setOperationReviewKey(rowKey);
     setActiveWarningKey(rowKey);
     setOperationWarningFocus(focus);
+    setOperationEntryIntent(focus);
+    setOperationSaveError("");
+    setNotice("");
     setStage(nextStage);
     setOperationWorkbenchOpen(true);
     setOperationAction(null);
@@ -193,6 +216,8 @@ export function DesignLabSportsbookProposals({ initialAmendment, initialPartialL
   const closeOperationWorkbench = () => {
     setOperationWorkbenchOpen(false);
     setOperationWarningFocus(null);
+    setOperationEntryIntent(null);
+    setOperationSaveError("");
     setQuickActionOpen(false);
     requestAnimationFrame(() => requestAnimationFrame(() => {
       document.querySelector<HTMLElement>('[data-pd-id="lab.proposal.table-scroll"]')?.scrollTo({ left: ledgerReturnScroll.current.table });
@@ -201,8 +226,40 @@ export function DesignLabSportsbookProposals({ initialAmendment, initialPartialL
     }));
   };
   const saveOperationDraft = async () => {
+    setNotice("");
+    if (activeOperationRow.status === "Settled") {
+      setOperationSaveError("This settled record is protected. Review an audited correction with a reason in the native Workbench.");
+      return false;
+    }
+    if (operationEntryIntent === "back") {
+      if (activeBackEvidenceIssue) {
+        setOperationSaveError(`${activeBackEvidenceIssue.message} Confirm external Back after recording the evidence.`);
+        requestAnimationFrame(() => operationWorkbenchRef.current?.querySelector<HTMLInputElement>(`[data-operation-focus="${activeBackEvidenceIssue.field === "stake" ? "back" : "back-odds"}"]`)?.focus());
+        return false;
+      }
+      if (!activeBackConfirmed) {
+        setOperationSaveError("Review and confirm the actual external Back placement before saving this Back review.");
+        return false;
+      }
+    }
+    if (operationEntryIntent === "status") {
+      if (activeOperationRow.status === "Prospecting") {
+        setOperationSaveError("Placement evidence is required before a Prospecting record can be marked Placed or Settled.");
+        return false;
+      }
+      const result = operationReviewKey === "profile-a::DEMO-001" ? finishResultDraft : secondaryOperationDraft.result;
+      if (result === "Pending") {
+        setOperationSaveError("A recorded result is required before settlement. The event date is not a settlement deadline.");
+        return false;
+      }
+      if (!activeBackConfirmed || (operationReviewKey === "profile-a::DEMO-001" && !laySummary.hasReachedTarget)) {
+        setOperationSaveError("Back confirmation and completed Lay matching need recorded evidence before settlement review can continue.");
+        return false;
+      }
+    }
     if (operationReviewKey !== "profile-a::DEMO-001") setSavedOperationDrafts(current => ({ ...current, [operationReviewKey]: secondaryOperationDraft }));
     setOperationBaseline(operationSnapshot(operationReviewKey));
+    setOperationSaveError("");
     setNotice("Synthetic review saved; no financial source record changed.");
     return true;
   };
@@ -357,7 +414,7 @@ export function DesignLabSportsbookProposals({ initialAmendment, initialPartialL
                     {warningCountForRow(row) > 0 ? <button aria-controls={`lab-proposal-warning-${row.record}`} aria-expanded={activeWarningKey === row.key} aria-label={`Show ${warningCountForRow(row)} recorded ${warningCountForRow(row) === 1 ? "warning" : "warnings"} for ${row.event}, ${row.profile}`} className={local.warningTrigger} ref={node => { warningTriggerRefs.current[row.key] = node; }} onClick={() => setActiveWarningKey(current => current === row.key ? null : row.key)} type="button"><Icon>warning</Icon><span>{warningCountForRow(row)}</span></button> : null}
                   </div></td>
                   <td><strong>{row.event}</strong><small>{row.record} · {row.profile}</small><small>{row.status === "Prospecting" ? "Eligible draft · Back evidence can be reviewed" : row.status === "Settled" ? "Protected · audited correction only" : "Placed · actual Back evidence missing"}</small></td><td>{row.bookmaker}</td><td>Standard · Single</td><td>Standard</td>
-                  <td><button aria-expanded={operationReviewKey === row.key && operationAction === "back"} className={local.proposalCellButton} onClick={() => { setOperationReviewKey(row.key); setOperationAction(current => operationReviewKey === row.key && current === "back" ? null : "back"); }} type="button">{row.status === "Settled" || secondaryBackConfirmed[row.key] ? "Back confirmed" : "Back not recorded"}<Icon>arrow_drop_down</Icon></button></td>
+                  <td><button aria-expanded={operationReviewKey === row.key && operationAction === "back"} className={local.proposalCellButton} onClick={() => { setOperationReviewKey(row.key); setOperationAction(current => operationReviewKey === row.key && current === "back" ? null : "back"); }} type="button">{rowBackConfirmed(row) ? "Back confirmed" : "Back not recorded"}<Icon>arrow_drop_down</Icon></button></td>
                   <td>{row.warnings === 2 && !savedOperationDrafts[row.key]?.request ? "Lay Stake not recorded" : "Matched"}</td>
                   <td><button aria-expanded={operationReviewKey === row.key && operationAction === "status"} className={local.proposalCellButton} onClick={() => { setOperationReviewKey(row.key); setOperationAction(current => operationReviewKey === row.key && current === "status" ? null : "status"); }} type="button">{row.status}<Icon>arrow_drop_down</Icon></button></td>
                 </>}
@@ -371,7 +428,7 @@ export function DesignLabSportsbookProposals({ initialAmendment, initialPartialL
                 <li><span><strong>Settlement</strong> · Event date is recorded; settlement deadline is not established.</span> <button className={`${lab.linkButton} ${local.warningInlineAction}`} onClick={() => openOperationStage(row.key, 4, "status")} type="button">Review settlement</button></li>
                 </ul>
                 </> : <ul className={local.warningList}>
-                  {row.warnings === 1 ? <li><span><strong>Back confirmation</strong> · Not recorded.</span> <button className={`${lab.linkButton} ${local.warningInlineAction}`} onClick={() => { openOperationStage(row.key, 3, "back"); }} type="button">Review Back confirmation</button></li> : <>{!savedOperationDrafts[row.key]?.request ? <li><span><strong>Lay Stake</strong> · Not recorded.</span> <button className={`${lab.linkButton} ${local.warningInlineAction}`} onClick={() => { openOperationStage(row.key, 3, "request"); }} type="button">Review Lay Stake</button></li> : null}<li><span><strong>Placement</strong> · Back confirmation requires external evidence.</span> <button className={`${lab.linkButton} ${local.warningInlineAction}`} onClick={() => { openOperationStage(row.key, 3, "back"); }} type="button">Review Back confirmation</button></li></>}
+                  {row.warnings === 1 ? !rowBackConfirmed(row) ? <li><span><strong>Back confirmation</strong> · Not recorded.</span> <button className={`${lab.linkButton} ${local.warningInlineAction}`} onClick={() => { openOperationStage(row.key, 3, "back"); }} type="button">Review Back confirmation</button></li> : null : <>{!savedOperationDrafts[row.key]?.request ? <li><span><strong>Lay Stake</strong> · Not recorded.</span> <button className={`${lab.linkButton} ${local.warningInlineAction}`} onClick={() => { openOperationStage(row.key, 3, "request"); }} type="button">Review Lay Stake</button></li> : null}{!rowBackConfirmed(row) ? <li><span><strong>Placement</strong> · Back confirmation requires external evidence.</span> <button className={`${lab.linkButton} ${local.warningInlineAction}`} onClick={() => { openOperationStage(row.key, 3, "back"); }} type="button">Review Back confirmation</button></li> : null}</>}
                 </ul>}
               </section></div></div></td></tr> : null}</Fragment>)}
             </tbody></table></div>
@@ -441,13 +498,13 @@ export function DesignLabSportsbookProposals({ initialAmendment, initialPartialL
                     : activeOperationRow.key !== "profile-a::DEMO-001" ? <>
                     {operationWarningFocus ? <p className={`${local.warningPanel} ${local.operationFieldWarning}`} data-pd-id="lab.proposal.field-warning" role="status"><Icon>warning</Icon><span>{operationWarningFocus === "request" ? "Lay Stake is not recorded. Review the recorded request before updating matched Lay evidence." : operationWarningFocus === "back" ? "Back placement confirmation is not recorded. Review the actual Back stake and accepted odds." : operationWarningFocus === "match" ? "Matching is incomplete. Record only the externally confirmed matched Lay Stake." : "Settlement requires the recorded result and placement evidence; the event date is not a deadline."}</span></p> : null}
                     <p className={local.fieldHelp}>{activeOperationRow.event} · {activeOperationRow.profile} · {activeOperationRow.record}. Synthetic changes remain with this record until saved or discarded.</p>
-                    {stage === 4 ? activeOperationRow.status === "Settled" ? <><DesignBetWorkbenchProtectedNotice /><dl className={lab.detailGrid}><div><dt>Status</dt><dd>Settled · protected</dd></div><div><dt>Result</dt><dd>{secondaryOperationDraft.result}</dd></div></dl><p className={local.fieldHelp}>An audited correction and reason are required in PD. This preview cannot change the source status.</p></> : <div className={lab.fieldPair}><label>Status<select data-operation-focus="status" onChange={event => updateSecondaryOperationDraft("status", event.target.value)} value={secondaryOperationDraft.status}><option>Prospecting</option><option>Placed</option><option>Settled</option></select></label><label>Result<select onChange={event => updateSecondaryOperationDraft("result", event.target.value)} value={secondaryOperationDraft.result}><option>Pending</option><option>Back Won</option><option>Lay Won</option></select></label></div> : <><div className={lab.fieldPair}><label>Lay Stake<input data-operation-focus="request" inputMode="decimal" onChange={event => updateSecondaryOperationDraft("request", event.target.value)} placeholder="Not recorded" value={secondaryOperationDraft.request} /></label><label>Actual Back stake<input data-operation-focus="back" inputMode="decimal" onChange={event => updateSecondaryOperationDraft("backStake", event.target.value)} placeholder="Not recorded" value={secondaryOperationDraft.backStake} /></label><label>Accepted Back odds<input inputMode="decimal" onChange={event => updateSecondaryOperationDraft("backOdds", event.target.value)} placeholder="Not recorded" value={secondaryOperationDraft.backOdds} /></label><label>Back placement<input readOnly value={activeBackConfirmed ? "Confirmed externally" : "Not recorded"} /></label></div><button className={lab.secondaryButton} disabled={activeBackConfirmed || !activeBackEvidenceAvailable || activeOperationRow.status === "Settled"} onClick={() => { setSecondaryBackConfirmed(current => ({ ...current, [operationReviewKey]: true })); setNotice("Synthetic Back confirmation recorded for this row only; no financial source changed."); }} type="button">Confirm external Back · synthetic</button></>}
+                    {stage === 4 ? activeOperationRow.status === "Settled" ? <><DesignBetWorkbenchProtectedNotice /><dl className={lab.detailGrid}><div><dt>Status</dt><dd>Settled · protected</dd></div><div><dt>Result</dt><dd>{secondaryOperationDraft.result}</dd></div></dl><p className={local.fieldHelp}>An audited correction and reason are required in PD. This preview cannot change the source status.</p></> : <div className={lab.fieldPair}><label>Status<select data-operation-focus="status" onChange={event => updateSecondaryOperationDraft("status", event.target.value)} value={secondaryOperationDraft.status}><option>Prospecting</option><option>Placed</option><option>Settled</option></select></label><label>Result<select onChange={event => updateSecondaryOperationDraft("result", event.target.value)} value={secondaryOperationDraft.result}><option>Pending</option><option>Back Won</option><option>Lay Won</option></select></label></div> : <><div className={lab.fieldPair}><label>Lay Stake<input data-operation-focus="request" inputMode="decimal" onChange={event => updateSecondaryOperationDraft("request", event.target.value)} placeholder="Not recorded" value={secondaryOperationDraft.request} /></label><label>Actual Back stake<input aria-invalid={Boolean(activeBackEvidenceIssue?.field === "stake" && operationSaveError)} data-operation-focus="back" inputMode="decimal" onChange={event => updateSecondaryOperationDraft("backStake", event.target.value)} placeholder="Not recorded" value={secondaryOperationDraft.backStake} /></label><label>Accepted Back odds<input aria-invalid={Boolean(activeBackEvidenceIssue?.field === "odds" && operationSaveError)} data-operation-focus="back-odds" inputMode="decimal" onChange={event => updateSecondaryOperationDraft("backOdds", event.target.value)} placeholder="Not recorded" value={secondaryOperationDraft.backOdds} /></label><label>Back placement<input readOnly value={activeBackConfirmed ? "Confirmed externally" : "Not recorded"} /></label></div>{activeBackEvidenceIssue ? <p className={local.fieldHelp} role="status">{activeBackEvidenceIssue.message} Confirm external Back only after recording actual evidence.</p> : null}<button className={lab.secondaryButton} disabled={activeBackConfirmed || !activeBackEvidenceAvailable || activeOperationRow.status === "Settled"} onClick={() => { if (!activeBackEvidenceAvailable) return; setSecondaryBackConfirmed(current => ({ ...current, [operationReviewKey]: true })); setOperationSaveError(""); setNotice("Synthetic Back confirmation recorded for this row only; no financial source changed."); }} type="button">Confirm external Back · synthetic</button></>}
                     <p className={local.fieldHelp}>This proposal keeps the entered evidence here. No financial source record is changed.</p>
                   </> : stage === 4 ? <>{operationWarningFocus === "status" ? <p className={`${local.warningPanel} ${local.operationFieldWarning}`} data-pd-id="lab.proposal.field-warning" role="status"><Icon>warning</Icon><span>Settlement requires a recorded result and placement evidence; the event date is not a deadline.</span></p> : null}<p className={local.fieldHelp}>{activeOperationRow.event} · {activeOperationRow.profile} · synthetic Placed record. Settlement requires an actual result; the event date alone is not a deadline.</p><div className={lab.fieldPair}><label>Status<select data-operation-focus="status" onChange={event => setFinishStatusDraft(event.target.value)} value={finishStatusDraft}><option>Placed</option><option>Settled</option></select></label><label>Result<select onChange={event => setFinishResultDraft(event.target.value)} value={finishResultDraft}><option>Pending</option><option>Back Won</option><option>Lay Won</option></select></label></div>{finishStatusDraft === "Settled" && finishResultDraft === "Pending" ? <p role="status">Choose a recorded result before settlement can be saved. The Status and Result draft remains here when you return.</p> : null}<p className={local.fieldHelp}>A settled change uses the governed result and correction command in PD. This preview makes no write.</p></> : <>
                   {operationWarningFocus ? <p className={`${local.warningPanel} ${local.operationFieldWarning}`} data-pd-id="lab.proposal.field-warning" role="status"><Icon>warning</Icon><span>{operationWarningFocus === "request" ? "Lay Stake is not recorded. Review the recorded request before updating matched Lay evidence." : operationWarningFocus === "match" ? "Matching is incomplete. Record only the externally confirmed matched Lay Stake." : "Back placement confirmation is not recorded. Review the actual Back stake and accepted odds."}</span></p> : null}
                   <p className={local.fieldHelp}>{activeOperationRow.event} · {activeOperationRow.profile} · £10 Back plan · {requestedLayRecorded ? `Lay Stake £${Number(requestedLayStake).toFixed(2)} recorded` : "Lay Stake not recorded"} · £{laySummary.matchedTotal.toFixed(2)} matched. No financial command is connected.</p>
                   <button className={lab.secondaryButton} onClick={() => setRequestedLayRecorded(value => !value)} type="button">{requestedLayRecorded ? "Show missing-request example" : "Restore recorded £8 request"}</button>
-                  <div className={lab.fieldPair}><label>Lay Stake<input data-operation-focus="request" inputMode="decimal" onChange={event => { setRequestedLayStake(event.target.value); setRequestedLayRecorded(event.target.value.trim() !== ""); }} placeholder="Not recorded" value={requestedLayRecorded ? requestedLayStake : ""} /></label><label>Actual Back stake<input data-operation-focus="back" inputMode="decimal" onChange={event => setActualBackStakeDraft(event.target.value)} placeholder="Not recorded" value={actualBackStakeDraft} /></label><label>Accepted Back odds<input inputMode="decimal" onChange={event => setAcceptedBackOddsDraft(event.target.value)} placeholder="Not recorded" value={acceptedBackOddsDraft} /></label><label>Back placement<input readOnly value={backConfirmed ? "Confirmed externally" : "Not recorded"} /></label></div>
+                  <div className={lab.fieldPair}><label>Lay Stake<input data-operation-focus="request" inputMode="decimal" onChange={event => { setRequestedLayStake(event.target.value); setRequestedLayRecorded(event.target.value.trim() !== ""); }} placeholder="Not recorded" value={requestedLayRecorded ? requestedLayStake : ""} /></label><label>Actual Back stake<input data-operation-focus="back" inputMode="decimal" onChange={event => { setActualBackStakeDraft(event.target.value); setBackConfirmed(false); setOperationSaveError(""); }} placeholder="Not recorded" value={actualBackStakeDraft} /></label><label>Accepted Back odds<input data-operation-focus="back-odds" inputMode="decimal" onChange={event => { setAcceptedBackOddsDraft(event.target.value); setBackConfirmed(false); setOperationSaveError(""); }} placeholder="Not recorded" value={acceptedBackOddsDraft} /></label><label>Back placement<input readOnly value={backConfirmed ? "Confirmed externally" : "Not recorded"} /></label></div>
                   <button className={lab.secondaryButton} disabled={backConfirmed || !backEvidenceAvailable} onClick={() => { setBackConfirmed(true); setNotice("Synthetic Back confirmation recorded independently; Lay evidence is unchanged."); }} type="button">Confirm external Back</button>
                   <div className={local.quickFigures}><div><span>Requested</span><strong>{requestedLayRecorded ? `£${Number(requestedLayStake).toFixed(2)}` : "Not recorded"}</strong></div><div><span>Matched</span><strong>£{laySummary.matchedTotal.toFixed(2)}</strong></div><div><span>Remaining</span><strong>{laySummary.remainingToMatch === null ? "Not recorded" : `£${Math.max(0, laySummary.remainingToMatch).toFixed(2)}`}</strong></div></div>
                   <p className={local.inlineStatus}>{!requestedLayRecorded ? "Lay Stake not recorded · matching completion unknown" : laySummary.hasReachedTarget ? "Fully matched" : "Partially matched"}</p>
@@ -541,6 +598,7 @@ export function DesignLabSportsbookProposals({ initialAmendment, initialPartialL
               </DesignBetWorkbenchSummary>
             </DesignBetWorkbenchGrid>
             {notice ? <p className={local.inlineStatus} role="status">{notice}</p> : null}
+            {amendment === "operations" && operationSaveError ? <p className={local.error} data-pd-id="lab.proposal.save-error" role="alert">{operationSaveError}</p> : null}
             <div className={lab.entryFooter} data-pd-id="lab.proposal.footer">
               <span className={local.footerMessage}>{amendment === "operations" ? "Synthetic review only · no financial source write" : "Proposal only · no Save command is connected"}</span>
               {amendment === "protected" ? reviewClosed
@@ -561,7 +619,7 @@ export function DesignLabSportsbookProposals({ initialAmendment, initialPartialL
         {blockedPreviewAnchor ? <LedgerCellReviewPopover anchor={blockedPreviewAnchor} dataPdId="lab.proposal.protected-cell" onDismiss={restoreFocus => { if (restoreFocus) requestAnimationFrame(() => blockedPreviewAnchor.querySelector<HTMLElement>("button")?.focus({ preventScroll: true })); setBlockedPreviewAnchor(null); }} onReview={() => openOperationStage("profile-a::DEMO-001", 3, "back")} portalTarget={portalTarget ?? undefined} reason="Bookmaker is tied to recorded placement. Review the source before changing it." /> : null}
         {previewSelectorEditor.session?.column === "offer_details" ? <LedgerFloatingCellEditor cellBound compact commitOnTab={false} dirty={JSON.stringify(offerCellDraft) !== JSON.stringify(offerCellValue)} error="" label="Offer details" ledger="Sportsbook proposal" onCancel={() => { setOfferCellDraft(offerCellValue); previewSelectorEditor.close(); }} onReview={() => { previewSelectorEditor.close(); openOperationStage("profile-a::DEMO-001", 0); }} onSave={async () => { setOfferCellValue(offerCellDraft); previewSelectorEditor.close(); return true; }} portalTarget={portalTarget ?? undefined} session={previewSelectorEditor.session}><DesignOfferDetailsCellFields dataPdId="lab.proposal.offer-details-editor" value={offerCellDraft} offerTypes={["Bet & Get", "Cashback", "Sign up / Welcome"]} betTypes={offerCellDraft.offerType === "Cashback" ? ["Single", "Accumulator"] : ["Single", "Multiple"]} fixtureTypes={["Football", "Tennis", "Horse Racing"]} onOfferTypeChange={offerType => setOfferCellDraft(current => ({ ...current, offerType, betType: offerType === "Cashback" ? "Accumulator" : "Single" }))} onBetTypeChange={betType => setOfferCellDraft(current => ({ ...current, betType }))} onFixtureTypeChange={fixtureType => setOfferCellDraft(current => ({ ...current, fixtureType }))} /></LedgerFloatingCellEditor> : previewSelectorEditor.session ? <LedgerFloatingCellEditor compact dirty={strategyDraft !== strategyValue} error="" label="Strategy" ledger="Sportsbook proposal" onCancel={() => { setStrategyDraft(strategyValue); previewSelectorEditor.close(); }} onReview={() => { previewSelectorEditor.close(); openOperationStage("profile-a::DEMO-001", 2); }} onSave={async () => { setStrategyValue(strategyDraft); previewSelectorEditor.close(); return true; }} portalTarget={portalTarget ?? undefined} session={previewSelectorEditor.session}><label><span className="sr-only">Strategy</span><select aria-label="Strategy" className={lab.floatingCellInput} onChange={event => setStrategyDraft(event.target.value)} value={strategyDraft}>{["Standard", "Underlay", "Overlay", "Custom", "No Lay"].map(option => <option key={option} value={option}>{option}</option>)}</select></label></LedgerFloatingCellEditor> : null}
         {previewCellEditor.session ? <LedgerFloatingCellEditor compact wide commitOnTab={false} dirty={cumulativeDraft !== laySummary.matchedTotal.toFixed(2)} error={cumulativeError} label="Matched so far" ledger="Sportsbook" onCancel={() => { previewCellEditor.close(); setCumulativeError(""); setCumulativeDraft(laySummary.matchedTotal.toFixed(2)); }} onReview={() => { previewCellEditor.close(); openOperationStage("profile-a::DEMO-001", 3, "request"); }} onSave={async () => { const saved = confirmCumulativeEditor(); if (saved) previewCellEditor.close(); return saved; }} portalTarget={portalTarget ?? undefined} session={previewCellEditor.session}><DesignCumulativeLayCellFields matched={laySummary.matchedTotal} onCancel={() => { previewCellEditor.close(); setCumulativeError(""); }} onChange={setCumulativeDraft} remaining={laySummary.remainingToMatch ?? 0} requested={Number(requestedLayStake)} value={cumulativeDraft} /></LedgerFloatingCellEditor> : null}
-        {operationExitConfirm ? <ModalBoundary onDismiss={() => setOperationExitConfirm(false)}><div className="modal-backdrop" onClick={() => setOperationExitConfirm(false)}><section aria-label="You have unsaved Sportsbook changes." aria-modal="true" className={lab.editModal} data-pd-id="lab.proposal.unsaved-dialog" onClick={event => event.stopPropagation()} role="dialog"><div className={lab.modalHead}><h2>You have unsaved Sportsbook changes.</h2></div><p>Keep editing, save this synthetic review, or discard its unsaved fields.</p><div className={lab.actionRow}><button className={lab.secondaryButton} onClick={() => setOperationExitConfirm(false)} type="button">Keep editing</button><button className={lab.primaryButton} onClick={() => { void saveOperationDraft().then(() => { setOperationExitConfirm(false); closeOperationWorkbench(); }); }} type="button">Save and close</button><button className={lab.dangerButton} onClick={() => { restoreOperationBaseline(); setOperationExitConfirm(false); closeOperationWorkbench(); }} type="button">Discard changes</button></div></section></div></ModalBoundary> : null}
+        {operationExitConfirm ? <ModalBoundary onDismiss={() => setOperationExitConfirm(false)}><div className="modal-backdrop" onClick={() => setOperationExitConfirm(false)}><section aria-label="You have unsaved Sportsbook changes." aria-modal="true" className={lab.editModal} data-pd-id="lab.proposal.unsaved-dialog" onClick={event => event.stopPropagation()} role="dialog"><div className={lab.modalHead}><h2>You have unsaved Sportsbook changes.</h2></div><p>Keep editing, save this synthetic review, or discard its unsaved fields.</p><div className={lab.actionRow}><button className={lab.secondaryButton} onClick={() => setOperationExitConfirm(false)} type="button">Keep editing</button><button className={lab.primaryButton} onClick={() => { void saveOperationDraft().then(saved => { if (saved) { setOperationExitConfirm(false); closeOperationWorkbench(); } else setOperationExitConfirm(false); }); }} type="button">Save and close</button><button className={lab.dangerButton} onClick={() => { restoreOperationBaseline(); setOperationExitConfirm(false); closeOperationWorkbench(); }} type="button">Discard changes</button></div></section></div></ModalBoundary> : null}
       </div>
     </div>
   </div>;

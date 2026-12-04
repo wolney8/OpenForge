@@ -1,5 +1,9 @@
 # Plum Duff Known UI Pitfalls
 
+## Synthetic Operations confirmation and Save — 2026-12-04 / #118
+
+A disabled Back confirmation button does not make a separate Workbench Save truthful. Validate actual Back stake and accepted odds again at synthetic Save, retain partial/invalid input, and keep failed Save-and-close in the same editor. Clear a proposed Back confirmation when its supporting evidence changes, and derive the row warning from that confirmation rather than a fixture warning count. Lay Stake and matched Lay evidence do not establish Back placement. Regression: `cp117-operations-evidence-guard.spec.ts`.
+
 ## Position sticky names and ledger row meaning — 2026-12-03 / #118
 
 Position's read-only sticky Profile cell inherited `white-space: nowrap`; a long name crossed into the next P&L column despite a bounded outer table. Constrain the first track and explicitly allow the name to wrap, then check the text and adjacent financial cell after horizontal scroll. In V2 ledgers, a sticky first cell can paint a different opaque background from its row, and a warning stripe can obscure the selected edge. Check computed first/second cell colour in normal, hover, warning and selected states. Source warning counts do not determine severity: use each native issue tone, with red before yellow before orange. Keep Value as aligned money text and lifecycle in Status, with an explicit active-only filter. Recursive `Children.toArray` calls inside toolbar fragments can reuse `.0` keys when controls are regrouped; carry a stable parent path through flattening. Regression: `pd-fix-690-693.spec.ts` and `combined-ledger-filters.test.ts`.

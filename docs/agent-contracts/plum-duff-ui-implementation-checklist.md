@@ -1,5 +1,13 @@
 # Plum Duff UI Implementation Checklist
 
+## 4 December isolated Operations evidence guard — #118
+
+- [x] Reproduced DEMO-003's false synthetic Save announcement with blank Back stake and odds in a signed-in disposable browser; retained a private before capture.
+- [x] Reused existing strict money and Sportsbook odds validation in the proposal. Back confirmation and Save reject missing/partial/invalid evidence, retain drafts, and explain the affected field.
+- [x] Kept Lay evidence separate, invalidated Back confirmation when its inputs change, and derived the keyed row warning from current Back state. Save-and-close remains in the editor on validation failure.
+- [x] Checked valid confirmation, warning update, Placed/Pending and protected Settled Status, Profile/record focus, guarded Cancel, keyboard and 390px containment. The separate approved Lab and native financial commands are unchanged.
+- [ ] Owner decision on native Back/Status quick-action presentation and manual screen-reader review remain open; a passing synthetic proposal does not grant native adoption.
+
 ## 2 December saved-view response and return correction — #118
 
 - [x] Reproduced delayed Load replacing a newly opened combined cell draft and combined Workbench return losing unsaved column visibility against `fa2055f` in isolated authentication/storage.
