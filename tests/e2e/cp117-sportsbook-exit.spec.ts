@@ -214,7 +214,8 @@ test("Sportsbook exit: every seeded existing lifecycle opens and cancels cleanly
   }
 });
 
-test("Sportsbook exit: a persisted reviewed lay plan does not dirty untouched Matching", async ({ page }) => {
+test("Sportsbook exit: a persisted reviewed lay plan does not dirty untouched Matching", async ({ page, browser }) => {
+  test.setTimeout(60_000);
   const accountsResponse = await page.request.get(`/api/profiles/${profile}/accounts`);
   expect(accountsResponse.ok()).toBeTruthy();
   const accounts = await accountsResponse.json() as Array<{ account_id: string; account: string; type: string }>;
@@ -312,4 +313,28 @@ test("Sportsbook exit: a persisted reviewed lay plan does not dirty untouched Ma
   await layOdds.fill("2.13");
   await workbench.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.getByRole("dialog", { name: /unsaved/i })).toBeVisible();
+
+  // The owner opens the preview from an external link, not from page.goto(authURL).
+  // A fresh context proves the disposable bridge accepts that deliberate navigation.
+  const fresh = await browser.newContext();
+  try {
+    const freshPage = await fresh.newPage();
+    await freshPage.route("http://preview-entry.example.invalid/start", route => route.fulfill({
+      status: 200,
+      contentType: "text/html",
+      body: `<a href="${authURL}">Open synthetic preview</a>`,
+    }));
+    await freshPage.goto("http://preview-entry.example.invalid/start");
+    await freshPage.getByRole("link", { name: "Open synthetic preview" }).click();
+    await expect(freshPage).toHaveURL(/127\.0\.0\.1:\d+\/profiles$/);
+    await freshPage.goto(`${owned}?record=${id}`);
+    const freshWorkbench = freshPage.locator('[data-pd-id="sportsbook.editor.workbench-surface"]');
+    await expect(freshWorkbench).toBeVisible();
+    await freshWorkbench.locator('[data-pd-id="bet-workbench.stage.matching"]').click();
+    await freshWorkbench.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(freshPage.getByRole("dialog", { name: /unsaved/i })).toHaveCount(0);
+    await expect(freshPage).toHaveURL(new RegExp(`${owned}$`));
+  } finally {
+    await fresh.close();
+  }
 });

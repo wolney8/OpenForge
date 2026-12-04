@@ -454,17 +454,23 @@ def main() -> int:
                 pass
 
             def do_GET(self) -> None:
+                cross_site = self.headers.get("Sec-Fetch-Site") == "cross-site"
+                user_navigation = (
+                    self.headers.get("Sec-Fetch-Mode") == "navigate"
+                    and self.headers.get("Sec-Fetch-Dest") == "document"
+                    and self.headers.get("Sec-Fetch-User") == "?1"
+                )
                 if (
                     self.path != "/"
                     or self.headers.get("Host") != f"127.0.0.1:{args.auth_port}"
-                    or self.headers.get("Sec-Fetch-Site") == "cross-site"
+                    or (cross_site and not user_navigation)
                 ):
                     self.send_error(403)
                     return
                 self.send_response(302)
                 self.send_header(
                     "Set-Cookie",
-                    f"pd_session={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200",
+                    f"pd_session={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=43200",
                 )
                 self.send_header(
                     "Location", f"http://127.0.0.1:{args.web_port}/profiles"
