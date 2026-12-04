@@ -5862,6 +5862,14 @@ export function SportsbookWorkflowShell({ profileId, profileName, initialQuery =
     if (visualV2) window.dispatchEvent(new Event(SPORTSBOOK_EXIT_TO_ORIGIN_EVENT));
   }
 
+  function clearSavedRecordDeepLink(recordId: string | null | undefined) {
+    if (!visualV2 || !recordId) return;
+    const location = new URL(window.location.href);
+    if (location.searchParams.get("record") !== recordId) return;
+    location.searchParams.delete("record");
+    window.history.replaceState(window.history.state, "", `${location.pathname}${location.search}${location.hash}`);
+  }
+
   const onBreadcrumbReturn = useEffectEvent(() => {
     if (visualV2 && workflowVisible) void closeEditor(true);
   });
@@ -6099,6 +6107,7 @@ export function SportsbookWorkflowShell({ profileId, profileName, initialQuery =
     const returnToLedger = !newerEdits && (options?.returnToLedgerOnSuccess ?? !options?.autosaveLabel);
     if (returnToLedger) {
       ignoreInitialRecordIdRef.current = true;
+      clearSavedRecordDeepLink(saved.sportsbook_bet_id);
     }
     setSelectedId(returnToLedger ? null : saved.sportsbook_bet_id);
     selectedIdRef.current = returnToLedger ? null : saved.sportsbook_bet_id;
@@ -6153,6 +6162,7 @@ export function SportsbookWorkflowShell({ profileId, profileName, initialQuery =
   }
 
   async function saveEditorDraft(closeOnSuccess: boolean): Promise<boolean> {
+    const closingRecordId = selectedId ?? formStateRef.current.sportsbook_bet_id;
     if (visualV2 && isSettledBet && settledEditEnabled &&
         !hasSettledFinancialCorrection(formStateRef.current, pristineFormState) &&
         !settledMultiLayExecutionChanged) {
@@ -6174,6 +6184,7 @@ export function SportsbookWorkflowShell({ profileId, profileName, initialQuery =
       setSavedFreeBetBridgeState(freeBetBridgeModalState);
     }
     if (closeOnSuccess) {
+      clearSavedRecordDeepLink(closingRecordId);
       setWorkflowVisible(false);
       setSelectedId(null);
       selectedIdRef.current = null;
