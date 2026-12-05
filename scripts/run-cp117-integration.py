@@ -126,13 +126,12 @@ def assert_clean_environment_sources(root: Path) -> None:
         )
 
 
-def seed_and_issue_session(env: dict[str, str]) -> str:
+def seed_synthetic_context(env: dict[str, str]) -> None:
     for key in list(os.environ):
         if key.startswith(("OPENFORGE_", "VERCEL", "NEXT_PUBLIC_")):
             del os.environ[key]
     os.environ.update(env)
     sys.path[:0] = [str(ROOT / "apps/api/src"), str(ROOT)]
-    from openforge_api.auth import create_session_token
     from openforge_api.casino_offers import CasinoOfferPayload
     from openforge_api.config import settings
     from openforge_api.db import (
@@ -306,9 +305,6 @@ def seed_and_issue_session(env: dict[str, str]) -> str:
             "date_settling": "2026-01-03T12:00:00Z",
         },
     )
-    return create_session_token(
-        subject="USER-001", email="demo@example.invalid", name="Demo User"
-    )
 
 
 def wait_ready(
@@ -440,7 +436,9 @@ def main() -> int:
             for key, value in env.items():
                 if key.startswith("OPENFORGE_"):
                     stream.write(key + "=" + json.dumps(value) + "\n")
-        token = seed_and_issue_session(env)
+        seed_synthetic_context(env)
+        from openforge_api.auth import create_session_token
+        from openforge_api.config import settings
         # This additive schema is installed only in the disposable candidate.
         # Ordinary API startup and normal-owner storage remain untouched.
         from openforge_api.account_capability_migration import apply_to_connection
@@ -467,10 +465,15 @@ def main() -> int:
                 ):
                     self.send_error(403)
                     return
+                # This bridge can stay open beyond a session's lifetime. Mint a
+                # fresh, independently stored synthetic session for every visit.
+                token = create_session_token(
+                    subject="USER-001", email="demo@example.invalid", name="Demo User"
+                )
                 self.send_response(302)
                 self.send_header(
                     "Set-Cookie",
-                    f"pd_session={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=43200",
+                    f"pd_session={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={settings.auth_session_ttl_seconds}",
                 )
                 self.send_header(
                     "Location", f"http://127.0.0.1:{args.web_port}/profiles"

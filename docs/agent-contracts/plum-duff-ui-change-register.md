@@ -1,5 +1,11 @@
 # Plum Duff UI Change Register
 
+## 5 December isolated preview sign-in renewal — #118
+
+| ID | Area and requested outcome | Status |
+| --- | --- | --- |
+| PD-FIX-704 | Keep the disposable CP-117 sign-in link usable after the synthetic session expires, without weakening normal authentication or changing 3010/8010. | COMPLETE for the isolated preview — a fresh Chromium context reproduced `3157/login?error=session_expired` from the 9157 bridge and Operations deep link. The bridge had cached the token issued at startup; its 12-hour expiry had passed while the runner remained available. It now issues a new server-backed synthetic session on each accepted sign-in visit, with the configured 12-hour cookie lifetime. Focused browser regression passed: two visits yielded distinct fresh session IDs, and a new context opened both Operations and Account deep links without redirect. Normal authentication and 3010/8010 were unchanged. |
+
 ## 4 December isolated Operations evidence guard — #118
 
 | ID | Area and requested outcome | Status |
