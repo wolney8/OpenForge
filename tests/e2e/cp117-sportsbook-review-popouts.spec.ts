@@ -84,6 +84,11 @@ for (const scope of ["owned", "combined"] as const) test(`${scope} Placed/Pendin
     } });
     expect(created.status(), await created.text()).toBe(201);
   } else expect(existing.ok()).toBeTruthy();
+  const before = await (await page.request.get(endpoint)).json();
+  const sportsbookWrites: string[] = [];
+  page.on("request", request => {
+    if (new URL(request.url()).pathname === endpoint && !["GET", "HEAD"].includes(request.method())) sportsbookWrites.push(request.method());
+  });
   await page.goto(scope === "owned" ? owned : `/tracker/sportsbook-bets?profile=${profile}&q=${encodeURIComponent(eventName)}`);
   if (scope === "owned") await page.getByRole("searchbox", { name: "Search sportsbook rows" }).fill(eventName);
   const rowKey = scope === "owned" ? id : `${encodeURIComponent(profile)}::${encodeURIComponent(id)}`;
@@ -98,12 +103,18 @@ for (const scope of ["owned", "combined"] as const) test(`${scope} Placed/Pendin
   await workbench.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(workbench).toHaveCount(0);
   const after = await (await page.request.get(endpoint)).json();
-  expect(after.status).toBe("Placed");
-  expect(after.result).toBe("Pending");
+  expect(after).toEqual(before);
+  expect(sportsbookWrites).toEqual([]);
 });
 
 test("settled Status review points to the protected correction path", async ({ page }) => {
   const id = "SB-SEED-001";
+  const endpoint = `/api/profiles/${profile}/sportsbook-bets/${id}`;
+  const before = await (await page.request.get(endpoint)).json();
+  const sportsbookWrites: string[] = [];
+  page.on("request", request => {
+    if (new URL(request.url()).pathname === endpoint && !["GET", "HEAD"].includes(request.method())) sportsbookWrites.push(request.method());
+  });
   await page.goto(`${owned}?record=${id}`);
   const workbench = page.locator('[data-pd-id="sportsbook.editor.workbench-surface"]');
   await expect(workbench).toBeVisible();
@@ -119,6 +130,8 @@ test("settled Status review points to the protected correction path", async ({ p
   await expect(workbench.getByRole("button", { name: "Review Correction" })).toBeVisible();
   await workbench.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(workbench).toHaveCount(0);
+  expect(await (await page.request.get(endpoint)).json()).toEqual(before);
+  expect(sportsbookWrites).toEqual([]);
 });
 
 test("narrow keyboard review remains in the viewport and Escape restores cell focus", async ({ page }) => {
