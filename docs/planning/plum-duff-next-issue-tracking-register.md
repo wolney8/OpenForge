@@ -77,6 +77,28 @@ Stage-one normal local activation (#70/#82), 2026-11-28: **ACTIVATED; owner revi
 
 Current #118 presentation checkpoint (2026-11-25): `PD-FIX-675–677` in the [UI change register](../agent-contracts/plum-duff-ui-change-register.md#cp-117-shared-ledger-cell-interactions--2026-11-25--118) record the shared authenticated V2 width, cell-relative ordinary/Runner-Race editors and four-row Operations warning amendment. Synthetic geometry, grouped Save/reopen, motion and focus checks pass. The warning interaction remains a separate Lab proposal; Back/Status lifecycle actions and whole-editor Design Acceptance still require owner decisions. Profile onboarding/authentication retain their intentional standalone layouts.
 
+## Deferred workflow slices
+
+Owner clarification, 7 December 2026. These are additions to the existing backlog, not a new milestone, implementation start, or part of the active CP-117 acceptance. Pick up each slice only when its relevant workflow is already in scope. Deliver one usable workflow with an explicit finish line and one end-to-end QA pass. After acceptance, reopen only for a reproducible defect that affects the workflow. Park cosmetic tweaks.
+
+### Prospecting: paste one offer, review across Profiles
+
+Existing home: [#87 approved source intake](https://github.com/wolney8/OpenForge/issues/87), using the existing [#77 multi-Profile opportunity entry](https://github.com/wolney8/OpenForge/issues/77) and [#72 review-to-action](https://github.com/wolney8/OpenForge/issues/72) paths. Start with one manually selected Discord excerpt that the operator is allowed to share. Extract the bookmaker, expiry and terms into an editable review, show missing or unclear details explicitly, flag duplicates, and show which Profiles still need an eligibility check. Do not treat unknown eligibility as approval. No Prospecting write occurs until the owner explicitly approves the reviewed offer and intended Profiles. No Discord bot, channel connection or automatic intake in this slice.
+
+**Finish line:** one excerpt can be reviewed once across Profiles. The end-to-end pass shows a duplicate and a Profile needing a check, verifies that review alone writes nothing, and verifies that explicit approval sends only the approved selections through the existing Prospecting workflow.
+
+### Bet entry: suggest kickoff from a paste
+
+Existing home: sportsbook bet entry, with [#28 event context](https://github.com/wolney8/OpenForge/issues/28) as the fixture-source dependency. Start by trying one real, redacted paste. If it already provides an unambiguous date, time and timezone, show that value for confirmation without adding an API. Otherwise suggest a kickoff only when an approved source verifies exactly one matching fixture in the next seven days. If no approved source is available or the match or time is missing or ambiguous, leave kickoff blank. Never silently set or save the value.
+
+**Finish line:** a paste can produce a reviewable kickoff suggestion without extra data plumbing for a clear timestamp. One end-to-end pass exercises a clear pasted timestamp, a unique verified fixture in the seven-day window when such a source is available, and an ambiguous or unmatched paste that stays blank.
+
+### Offer tracking: validate one fictional wagering example before design
+
+Existing home: the [#78 wagering and EV contract/fixture work](https://github.com/wolney8/OpenForge/issues/78), as a deferred offer-tracking discovery slice. Walk through one fictional wagering example before proposing a UI, schema or workflow change. Keep deposits and withdrawals, restricted bonus, wagering progress, any separate hedge, and actual realised profit distinct. Keep unknown terms unknown. Do not design around one promo or treat one example as evidence of wider coverage.
+
+**Finish line:** one end-to-end fictional reconciliation demonstrates what cash moved, what remains restricted, how wagering progress was measured, what the separate hedge contributed if present, and how actual profit is derived. If missing terms prevent any conclusion, record the gap and stop short of design.
+
 ## Current CP-117 table and workbench interaction contract — 2026-11-12
 
 `PD-PR-117A-97–103` in the [current UI change register](../agent-contracts/plum-duff-ui-change-register.md#cp-117-owner-table-and-workbench-interaction-correction--2026-11-12--118) retain the owner's opportunity controls and capture, read-only and editable table navigation, typed cell authority, deliberate single workbench, lifecycle entry and anchored row-menu requests under open [#118](https://github.com/wolney8/OpenForge/issues/118). Normal opportunity Track All remains separately gated by the exact API activation request in the existing annotation contract. Protected financial fields keep their governed workflows; their handoff is not counted as compact inline editing. Owner Design Acceptance remains open.

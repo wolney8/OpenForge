@@ -253,6 +253,7 @@ Subscriber invitation/request/access remains the existing minimal proposal, awai
 
 ## Deferred / decision required
 
+- [Deferred workflow slices](docs/planning/plum-duff-next-issue-tracking-register.md#deferred-workflow-slices) cover manual Prospecting offer intake, paste-assisted kickoff and a fictional wagering reconciliation. Pick up each only inside its existing workflow scope. No change to the current milestone.
 - The #113 bulk owner calculator comparison is deferred without a date; engineering verification continues.
 - VoiceOver spoken output requires owner/manual evidence; application-owned accessibility evidence
   is complete. The genuine local Google interaction passed on the frozen baseline.
