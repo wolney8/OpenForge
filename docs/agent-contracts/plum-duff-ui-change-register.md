@@ -1,5 +1,11 @@
 # Plum Duff UI Change Register
 
+## 7 December isolated Operations in-Workbench warning — #118
+
+| ID | Area and requested outcome | Status |
+| --- | --- | --- |
+| PD-FIX-705 | In the Operations Lab, the Back placement warning inside an open Workbench must clear on valid external confirmation, remain clear after synthetic Save, and return if supporting Back evidence changes. | COMPLETE for the Lab-only correction — reproduced in a signed-in DEMO-003 browser journey at the verified `680d71a4` candidate. With stake `5.00` and odds `3.20`, the pre-fix Workbench simultaneously showed “Back placement confirmation is not recorded” and “Confirmed externally” after Save. The in-Workbench warning now follows current Back confirmation, including immediate clearing, persistence through Save, and return on an odds edit requiring reconfirmation. Private before/after captures were inspected. All 15 focused Operations browser tests and web typecheck passed. Ledger warnings retain the separate missing Lay Stake. Native adoption remains unapproved. |
+
 ## 5 December isolated preview sign-in renewal — #118
 
 | ID | Area and requested outcome | Status |

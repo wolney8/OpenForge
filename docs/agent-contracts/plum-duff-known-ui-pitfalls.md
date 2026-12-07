@@ -2,7 +2,7 @@
 
 ## Synthetic Operations confirmation and Save — 2026-12-04 / #118
 
-A disabled Back confirmation button does not make a separate Workbench Save truthful. Validate actual Back stake and accepted odds again at synthetic Save, retain partial/invalid input, and keep failed Save-and-close in the same editor. Clear a proposed Back confirmation when its supporting evidence changes, and derive the row warning from that confirmation rather than a fixture warning count. Lay Stake and matched Lay evidence do not establish Back placement. Regression: `cp117-operations-evidence-guard.spec.ts`.
+A disabled Back confirmation button does not make a separate Workbench Save truthful. Validate actual Back stake and accepted odds again at synthetic Save, retain partial/invalid input, and keep failed Save-and-close in the same editor. Clear a proposed Back confirmation when its supporting evidence changes, and derive both the row warning and the open Workbench warning from that confirmation rather than a fixture count or a stale entry-focus request. Lay Stake and matched Lay evidence do not establish Back placement. Regression: `cp117-operations-evidence-guard.spec.ts`.
 
 ## Position sticky names and ledger row meaning — 2026-12-03 / #118
 

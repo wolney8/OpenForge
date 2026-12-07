@@ -93,6 +93,41 @@ test("DEMO-003 Back evidence validates partial and invalid input, then updates i
   expect(nativeWrites).toBe(0);
 });
 
+test("DEMO-003 Workbench Back warning follows confirmation before and after Save", async ({ page }, testInfo) => {
+  await page.goto("/design-lab/sportsbook-proposals?amendment=operations");
+  const row = page.locator('[data-pd-id="lab.proposal.row.DEMO-003"]');
+  await row.getByRole("button", { name: /Back not recorded/ }).click();
+  await page.getByRole("button", { name: "Review Back confirmation in Placement" }).click();
+  const workbench = page.locator('[data-pd-id="lab.proposal.workbench"]');
+  const card = workbench.locator('[data-pd-id="lab.proposal.operations"]');
+  const warning = card.locator('[data-pd-id="lab.proposal.field-warning"]');
+  const stake = card.getByLabel("Actual Back stake");
+  const odds = card.getByLabel("Accepted Back odds");
+  const confirm = card.getByRole("button", { name: "Confirm external Back · synthetic" });
+  const save = workbench.getByRole("button", { name: "Save Existing Bet" });
+  await expect(warning).toContainText("Back placement confirmation is not recorded");
+  await stake.fill("5.00");
+  await odds.fill("3.20");
+  await confirm.click();
+  await expect(card.getByLabel("Back placement")).toHaveValue("Confirmed externally");
+  const staleAfterConfirm = await warning.isVisible();
+  await save.click();
+  await expect(page.getByText("Synthetic review saved; no financial source record changed.")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("demo-003-workbench-after-save.png"), fullPage: true });
+  expect(staleAfterConfirm).toBe(false);
+  await expect(warning).toHaveCount(0);
+  await odds.fill("3.30");
+  await expect(card.getByLabel("Back placement")).toHaveValue("Not recorded");
+  await expect(warning).toContainText("Back placement confirmation is not recorded");
+  await save.click();
+  await expect(page.locator('[data-pd-id="lab.proposal.save-error"]')).toContainText("confirm the actual external Back placement");
+  await confirm.click();
+  await save.click();
+  await page.locator('[data-pd-id="lab.proposal.breadcrumb"]').getByRole("button", { name: "Sportsbook Bets" }).click();
+  await expect(row.getByRole("button", { name: /Back confirmed/ })).toBeVisible();
+  await expect(page.locator('[data-pd-id="lab.proposal.warnings.DEMO-003"]')).toContainText("Lay Stake");
+});
+
 test("mobile keyboard Status review keeps pending and protected records guarded on return", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/design-lab/sportsbook-proposals?amendment=operations");
