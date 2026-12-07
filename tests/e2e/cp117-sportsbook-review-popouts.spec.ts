@@ -10,6 +10,12 @@ test.beforeEach(async ({ page }) => {
   expect(health.database_identity).toBe("cp117-integration-synthetic");
   await page.addInitScript(() => localStorage.setItem("pd-required-storage-notice", "acknowledged"));
   await page.goto(process.env.OPENFORGE_CP117_AUTH_URL ?? "http://127.0.0.1:9157/");
+  // A fresh disposable preview starts on the current week; the synthetic
+  // November Sportsbook rows must be visible without another suite priming it.
+  const range = await page.request.put("/api/fund-manager/preferences/selected-range", {
+    data: { selected_range_preset: "All Dates", selected_range_custom_start: null, selected_range_custom_end: null },
+  });
+  expect(range.ok()).toBeTruthy();
 });
 
 for (const scope of ["owned", "combined"] as const) {
@@ -62,14 +68,25 @@ for (const scope of ["owned", "combined"] as const) {
 }
 
 for (const scope of ["owned", "combined"] as const) test(`${scope} Placed/Pending Status review explains the missing result and opens Finish`, async ({ page }) => {
-  const response = await page.request.get(`/api/profiles/${profile}/sportsbook-bets`);
-  expect(response.ok()).toBeTruthy();
-  const rows = await response.json() as Array<{ sportsbook_bet_id: string; event_name: string; status: string; result: string }>;
-  const placed = rows.find(row => row.status === "Placed" && row.result === "Pending");
-  expect(placed, "isolated fixture must include a Placed/Pending record").toBeTruthy();
-  await page.goto(scope === "owned" ? owned : `/tracker/sportsbook-bets?profile=${profile}&q=${encodeURIComponent(placed!.event_name)}`);
-  if (scope === "owned") await page.getByRole("searchbox", { name: "Search sportsbook rows" }).fill(placed!.event_name);
-  const rowKey = scope === "owned" ? placed!.sportsbook_bet_id : `${encodeURIComponent(profile)}::${encodeURIComponent(placed!.sportsbook_bet_id)}`;
+  const id = "CP117-REVIEW-PENDING-001";
+  const eventName = "Synthetic pending result review";
+  const endpoint = `/api/profiles/${profile}/sportsbook-bets/${id}`;
+  const existing = await page.request.get(endpoint);
+  if (existing.status() === 404) {
+    const created = await page.request.post(`/api/profiles/${profile}/sportsbook-bets`, { data: {
+      sportsbook_bet_id: id, event_name: eventName, offer_text: "Synthetic review-only fixture",
+      offer_name: "Demo Offer", bookmaker: "Bookmaker A", offer_type: "Bet & Get",
+      bet_type: "Single", fixture_type: "Football", market: "Match Odds", status: "Placed",
+      result: "Pending", back_stake: "10.00", back_odds: "2.10", match_strategy: "Standard",
+      lay_odds_1: "2.20", lay_actual: "9.54", lay_matched_stake_1: "9.54",
+      lay_commission_1: "0.02", exchange_name: "Matchbook", date_settled: "2026-11-03T18:00",
+      user_notes: "Synthetic only",
+    } });
+    expect(created.status(), await created.text()).toBe(201);
+  } else expect(existing.ok()).toBeTruthy();
+  await page.goto(scope === "owned" ? owned : `/tracker/sportsbook-bets?profile=${profile}&q=${encodeURIComponent(eventName)}`);
+  if (scope === "owned") await page.getByRole("searchbox", { name: "Search sportsbook rows" }).fill(eventName);
+  const rowKey = scope === "owned" ? id : `${encodeURIComponent(profile)}::${encodeURIComponent(id)}`;
   const status = page.locator(`[data-pd-id="${scope === "owned" ? "sportsbook" : "combined.sportsbook-bets"}.table-scroll"] td[data-ledger-row="${rowKey}"][data-ledger-column="status"]`);
   await status.dblclick();
   const popout = page.locator(`[data-pd-id="${scope === "owned" ? "sportsbook" : "combined.sportsbook-bets"}.protected-cell"]`);
@@ -80,7 +97,7 @@ for (const scope of ["owned", "combined"] as const) test(`${scope} Placed/Pendin
   await expect(workbench.locator('[data-pd-id="bet-workbench.stage.finish"]')).toHaveAttribute("aria-current", "step");
   await workbench.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(workbench).toHaveCount(0);
-  const after = await (await page.request.get(`/api/profiles/${profile}/sportsbook-bets/${placed!.sportsbook_bet_id}`)).json();
+  const after = await (await page.request.get(endpoint)).json();
   expect(after.status).toBe("Placed");
   expect(after.result).toBe("Pending");
 });
