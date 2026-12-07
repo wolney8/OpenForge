@@ -70,3 +70,7 @@ This is a **planned workflow extension**, not an implemented offer catalogue, sc
 
 The recurrence identity/window rules live in the [recurring activity workflow](fund-manager-recurring-activity-workflow-contract.md), and named-event provenance in the [event context contract](../contracts/event-context-contract.md). Storage, schedule generation, external-source freshness and any eligibility/ranking threshold remain **to decide before implementation**. Synthetic review-to-action cases are in the [cross-stage fixture spec](../fixture-specs/account-routine-event-advisory-fixture-spec.md).
 
+## 2026-12-07 free-to-play prize boundary (#72 / FTP-PRIZE-001)
+
+Reviewing a free-to-play opportunity and recording a later prize are different authorities. A no-stake quiz result cannot be turned into a settled Sportsbook bet, Cash Adjustment Deposit/TopUp/Correction, or a linked Free Bet award that requires placed qualifying activity. Current offer quick actions create drafts, not received-prize evidence. The separate [Profile prize proposal](../planning/profile-free-to-play-prize-design.md) records the smallest candidate entry, fictional fixtures and the unresolved realised-P&L, fee, credit-proof and standalone-token decisions. No prize write, reporting change, migration or normal-local activation is approved by this contract note.
+
