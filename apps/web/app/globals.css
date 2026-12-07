@@ -18762,6 +18762,8 @@ html[data-ux-shell="v2"] .table-scroll td[data-ledger-review="true"],
   box-shadow: none;
 }
 .ledger-cell-review-popover p { display: flex; align-items: flex-start; gap: 6px; margin: 0; overflow-wrap: anywhere; font-size: .875rem; line-height: 1.35; }
+.ledger-cell-review-popover > strong { font-size: .875rem; line-height: 1.3; }
+.ledger-cell-review-popover > small { color: var(--text-muted); font-size: .75rem; line-height: 1.3; overflow-wrap: anywhere; }
 .ledger-cell-review-popover p .material-symbols-outlined { flex: none; color: var(--warning); font-size: 18px; }
 .ledger-cell-review-popover button { justify-self: start; box-shadow: none; transform: none; }
 .ledger-cell-review-popover button:is(:hover, :active) { box-shadow: none; transform: none; }

@@ -28,7 +28,7 @@ export function ledgerWarningTarget(module: CombinedLedgerModule, label: string)
   const lower = label.toLowerCase();
   if (module === "sportsbook-bets") {
     if (lower.includes("lay recheck")) return { label, stage: "placement", field: "Lay Stake" };
-    if (lower.includes("back unplaced")) return { label, stage: "placement", field: "Back placement" };
+    if (lower.includes("back unplaced") || lower.includes("back placement review")) return { label, stage: "placement", field: "Back placement" };
     if (lower.includes("settle date")) return { label, stage: "settlement", field: "Settles" };
     return { label, stage: "settlement", field: "Result" };
   }

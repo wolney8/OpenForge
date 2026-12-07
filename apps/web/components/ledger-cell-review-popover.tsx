@@ -5,9 +5,12 @@ import { createPortal } from "react-dom";
 import labStyles from "@/components/design-lab-connected.module.css";
 
 /** Temporary cell feedback. The owning ledger still decides whether a write is allowed. */
-export function LedgerCellReviewPopover({ anchor, reason, onReview, onDismiss, dataPdId, portalTarget }: {
+export function LedgerCellReviewPopover({ anchor, reason, title, context, actionLabel = "Open record for review", onReview, onDismiss, dataPdId, portalTarget }: {
   anchor: HTMLElement;
   reason: string;
+  title?: string;
+  context?: string;
+  actionLabel?: string;
   onReview: () => void;
   onDismiss: (restoreFocus: boolean) => void;
   dataPdId: string;
@@ -53,8 +56,10 @@ export function LedgerCellReviewPopover({ anchor, reason, onReview, onDismiss, d
     };
   }, [anchor]);
 
-  return createPortal(<div aria-label="Cell edit requires record review" className="ledger-cell-review-popover" data-pd-id={dataPdId} ref={root} role="group" style={position}>
+  return createPortal(<div aria-label={title ?? "Cell edit requires record review"} className="ledger-cell-review-popover" data-pd-id={dataPdId} ref={root} role="group" style={position}>
+    {title ? <strong>{title}</strong> : null}
+    {context ? <small>{context}</small> : null}
     <p role="status"><span aria-hidden="true" className="material-symbols-outlined">warning</span>{reason}</p>
-    <button className={labStyles.secondaryButton} onClick={() => { onDismiss(false); onReview(); }} ref={action} type="button">Open record for review</button>
+    <button className={labStyles.secondaryButton} onClick={() => { onDismiss(false); onReview(); }} ref={action} type="button">{actionLabel}</button>
   </div>, portalTarget ?? document.body);
 }

@@ -129,6 +129,7 @@ import { getLookupValuesByType, type LookupValueRecord } from "@/lib/lookup-valu
 import { getSettlementTabAttentionState, type LedgerEditorTabDefinition } from "@/lib/ledger-editor-tabs";
 import { sportsbookWorkbenchEntry } from "@/lib/ledger-workbench-entry";
 import { ledgerCellDecision } from "@/lib/ledger-cell-capabilities";
+import { sportsbookCellReview } from "@/lib/sportsbook-cell-review";
 import {
   getSpecialOfferBookmakerSuggestion,
   resolveKnownBookmakerCoverage,
@@ -8155,9 +8156,14 @@ export function SportsbookWorkflowShell({ profileId, profileName, initialQuery =
             <LedgerTableScroll dataPdId="sportsbook.table-scroll" protectedCellId="sportsbook.protected-cell" visualV2={visualV2} narrowDetail={visualV2 && mobileDetail} cellNavigation={{ label: "Sportsbook", onSelect: visualV2 ? setSelectedGridRowId : undefined, onActivate: (rowId, column, anchor) => {
               const record = rows.find(entry => entry.sportsbook_bet_id === rowId);
               if (visualV2 && !canInlineSportsbookField(record, column)) return {
-                reason: `${tableColumns.find(entry => entry.key === column)?.label ?? column}: ${ledgerCellDecision("sportsbook-bets", column, (record ?? {}) as unknown as Record<string, unknown>, false).reason}`,
+                ...(record && (column === "back_bet_status" || column === "status") ? sportsbookCellReview(column, record as unknown as Record<string, unknown>, profileName ?? profileId, rowId) : {
+                  reason: `${tableColumns.find(entry => entry.key === column)?.label ?? column}: ${ledgerCellDecision("sportsbook-bets", column, (record ?? {}) as unknown as Record<string, unknown>, false).reason}`,
+                }),
                 onReview: () => { void (async () => {
-                  const target: SportsbookEditorTabId = ["lay_status", "back_bet_status"].includes(column) ? "placement" : ["status", "date_settled"].includes(column) ? "settlement" : ["offer_details", "bookmaker"].includes(column) ? "setup" : "matching";
+                  const review = record && (column === "back_bet_status" || column === "status")
+                    ? sportsbookCellReview(column, record as unknown as Record<string, unknown>, profileName ?? profileId, rowId)
+                    : null;
+                  const target: SportsbookEditorTabId = review?.stage ?? (["lay_status", "back_bet_status"].includes(column) ? "placement" : ["status", "date_settled"].includes(column) ? "settlement" : ["offer_details", "bookmaker"].includes(column) ? "setup" : "matching");
                   await selectRow(rowId, { returnFocus: anchor });
                   activateEditorTab(target);
                 })(); },

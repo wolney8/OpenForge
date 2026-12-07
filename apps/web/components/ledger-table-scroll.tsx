@@ -14,7 +14,7 @@ type LedgerTableScrollProps = {
   visualV2?: boolean;
   narrowDetail?: boolean;
   mode?: "read-only" | "editable";
-  cellNavigation?: { label: string; onActivate: (rowId: string, column: string, anchor: HTMLElement) => void | { reason: string; onReview: () => void }; onSelect?: (rowId: string) => void };
+  cellNavigation?: { label: string; onActivate: (rowId: string, column: string, anchor: HTMLElement) => void | { reason: string; title?: string; context?: string; actionLabel?: string; onReview: () => void }; onSelect?: (rowId: string) => void };
 };
 
 type ArrowAnchor = {
@@ -46,7 +46,7 @@ export function LedgerTableScroll({
     right: false,
   });
   const [arrowAnchor, setArrowAnchor] = useState<ArrowAnchor | null>(null);
-  const [review, setReview] = useState<{ reason: string; onReview: () => void; anchor: HTMLElement } | null>(null);
+  const [review, setReview] = useState<{ reason: string; title?: string; context?: string; actionLabel?: string; onReview: () => void; anchor: HTMLElement } | null>(null);
   const dismissReview = useCallback((restoreFocus: boolean) => {
     setReview(current => {
       if (restoreFocus && current?.anchor.isConnected) requestAnimationFrame(() => current.anchor.focus({ preventScroll: true }));
@@ -305,7 +305,7 @@ export function LedgerTableScroll({
   return (
     <div className={`ledger-table-scroll-wrap ${narrowDetail ? styles.tableHiddenForDetail : ""} ${className}`.trim()} ref={wrapperRef}>
       {cellNavigation ? <span className="sr-only" id={instructionsId}>Use arrow keys, Home or End to select a cell. Press Enter or F2, or double-click, to open the existing {cellNavigation.label} editor. Press Control C or Command C to copy selected cell text. Escape clears cell selection.</span> : null}
-      {review ? <LedgerCellReviewPopover anchor={review.anchor} dataPdId={protectedCellId ?? `${dataPdId}.protected-cell`} onDismiss={dismissReview} onReview={review.onReview} reason={review.reason} /> : null}
+      {review ? <LedgerCellReviewPopover anchor={review.anchor} dataPdId={protectedCellId ?? `${dataPdId}.protected-cell`} onDismiss={dismissReview} onReview={review.onReview} reason={review.reason} title={review.title} context={review.context} actionLabel={review.actionLabel} /> : null}
       <div className={`table-scroll${visualV2 ? ` ${styles.tableScroll}${mode === "read-only" ? ` ${styles.readOnlyTableScroll}` : ""}` : ""}`} data-pd-id={dataPdId} ref={ref}>
         {children}
       </div>
