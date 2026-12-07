@@ -44,6 +44,7 @@ import { activeLedgerStatusOption } from "@/lib/ledger-status-filter";
 import type { MasterAccountCatalogue, MasterAccountCatalogueRecord } from "@/lib/bookmaker-catalogue";
 import { ledgerColumnContracts, ledgerColumnWidths, ledgerSortableColumns, ledgerV2ActionColumnWidth } from "@/lib/ledger-column-contracts";
 import { ledgerCellCapability, ledgerCellDecision } from "@/lib/ledger-cell-capabilities";
+import { sportsbookCellReview } from "@/lib/sportsbook-cell-review";
 import type { CombinedLedgerModule } from "@/lib/profile-scope";
 import { trackerModuleDefinitions } from "@/lib/tracker-modules";
 
@@ -368,25 +369,29 @@ export function CombinedLedgerPage({ module }: { module: CombinedLedgerModule })
   const workbenchReturnQuery = new URLSearchParams(returnQuery);
   if (layoutReturnToken) workbenchReturnQuery.set("layoutReturn", layoutReturnToken);
   const returnPath = `/tracker/${module}${workbenchReturnQuery.size ? `?${workbenchReturnQuery.toString()}` : ""}`;
-  const rowHref = (row: OwnedRecord, warning?: string) => {
+  const rowHref = (row: OwnedRecord, warning?: string, cellReview?: { column: string; label: string }) => {
     const returnWithWarning = new URLSearchParams(workbenchReturnQuery);
-    if (warning) {
-      returnWithWarning.set("warning", identity(row));
+    if (warning || cellReview) {
+      if (warning) returnWithWarning.set("warning", identity(row));
+      if (cellReview) returnWithWarning.set("cellReturn", `${identity(row)}|${cellReview.column}`);
       returnWithWarning.set("sy", String(Math.round(window.scrollY)));
       const scroll = document.querySelector<HTMLElement>(`[data-pd-id="combined.${module}.table-scroll"]`);
       if (scroll) returnWithWarning.set("sx", String(Math.round(scroll.scrollLeft)));
     }
-    const destination = warning ? `/tracker/${module}?${returnWithWarning.toString()}` : returnPath;
-    return `/profiles/${encodeURIComponent(row.profileId)}/tracker/${module}?record=${encodeURIComponent(row.recordId)}&returnTo=${encodeURIComponent(destination)}${warning ? `&reviewWarning=${encodeURIComponent(warning)}` : ""}`;
+    const destination = warning || cellReview ? `/tracker/${module}?${returnWithWarning.toString()}` : returnPath;
+    const reviewLabel = warning ?? cellReview?.label;
+    return `/profiles/${encodeURIComponent(row.profileId)}/tracker/${module}?record=${encodeURIComponent(row.recordId)}&returnTo=${encodeURIComponent(destination)}${reviewLabel ? `&reviewWarning=${encodeURIComponent(reviewLabel)}` : ""}`;
   };
   useEffect(() => {
-    if (loading || returnScrollRestored.current || !searchParams.get("warning")) return;
+    if (loading || returnScrollRestored.current || !(searchParams.get("warning") || searchParams.get("cellReturn"))) return;
     returnScrollRestored.current = true;
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const scroll = document.querySelector<HTMLElement>(`[data-pd-id="combined.${module}.table-scroll"]`);
       if (scroll) scroll.scrollLeft = Number(searchParams.get("sx") || 0);
       window.scrollTo({ top: Number(searchParams.get("sy") || 0), behavior: "instant" });
-      const returnedTrigger = warningTriggerRefs.current[searchParams.get("warning") || ""];
+      const cellReturn = searchParams.get("cellReturn");
+      const returnedCell = cellReturn ? [...document.querySelectorAll<HTMLElement>(`[data-pd-id="combined.${module}.table-scroll"] td[data-ledger-row][data-ledger-column]`)].find(cell => `${cell.dataset.ledgerRow}|${cell.dataset.ledgerColumn}` === cellReturn) : null;
+      const returnedTrigger = returnedCell ?? warningTriggerRefs.current[searchParams.get("warning") || ""];
       (returnedTrigger ?? document.querySelector<HTMLElement>(`[data-pd-id="combined.${module}.warning-return-missing"]`))?.focus({ preventScroll: true });
     }));
   }, [loading, module, searchParams]);
@@ -401,9 +406,18 @@ export function CombinedLedgerPage({ module }: { module: CombinedLedgerModule })
     const sportsbookPlanning = module === "sportsbook-bets" && ["offer_details", "match_strategy"].includes(column) && canInlineSportsbookField(row.data as Parameters<typeof canInlineSportsbookField>[0], column);
     const routineLay = module === "sportsbook-bets" && column === "lay_status" ? routineLayEligibility(row.data).value : null;
     if (accountChannels || typedExtraPlace || typedExpiry || typedSportsbook || sportsbookPlanning || routineLay || (runnerRace || capability.authority === "scalar") && field) return null;
+    const sportsbookReview = module === "sportsbook-bets" && (column === "back_bet_status" || column === "status")
+      ? sportsbookCellReview(column, row.data, row.profileName, row.recordId)
+      : null;
     return {
-      reason: `${column === "profile_name" ? "Profile" : nativeColumns.find(entry => entry.key === column)?.label ?? column}: ${ledgerCellDecision(module, column, row.data, false).reason}`,
-      onReview: () => router.push(rowHref(row)),
+      ...(sportsbookReview ?? {
+        reason: `${column === "profile_name" ? "Profile" : nativeColumns.find(entry => entry.key === column)?.label ?? column}: ${ledgerCellDecision(module, column, row.data, false).reason}`,
+      }),
+      onReview: () => router.push(sportsbookReview
+        ? rowHref(row, undefined, { column, label: column === "back_bet_status"
+          ? sportsbookReview.stage === "placement" ? "Back placement review" : "Protected status review"
+          : String(row.data.status) === "Placed" && String(row.data.result) === "Pending" ? "Outcome Needed" : "Status review" })
+        : rowHref(row)),
     };
   };
   const activateCell = async (row: OwnedRecord, column: string, anchor: HTMLElement) => {

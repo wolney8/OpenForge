@@ -1,5 +1,12 @@
 # Plum Duff UI Change Register
 
+## 7 December separate CP-117 outcomes — #118
+
+| ID | Scope | Status |
+| --- | --- | --- |
+| PD-FIX-699 | Owner-approved Accounts toast web-only rollout. | COMPLETE FOR NORMAL-LOCAL DELIVERY — exact approved `3bb915205876f5ac7daafe0759d9aac9d2a8681a` checkout now serves localhost:3010; the former `800bd403` checkout/build remains the rollback reference. API 8010 remains `ccaf9678` and normal-owner. Read-only login/protected-route smoke passed. Prior 6/6 isolated toast browser checks, typecheck and production build are unchanged. Normal authenticated owner Save was not automated. This delivery does not include the Operations proposal. |
+| PD-PR-117A-702 | Owner-approved review-only Back Bet / Status popouts in the isolated candidate. | COMPLETE IN ISOLATED CANDIDATE — the existing flat cell-review popover now shows exact Profile/record context, recorded Back or Status/Result state, and the missing review step. Owned and combined Back Bet enter Placement; Placed/Pending Status enters Finish / Review; Settled Status enters protected Finish with Review Correction. The combined return validator preserves Profile, search, horizontal scroll and cell focus through Cancel. Opening/dismissing makes no record command request; the Workbench still makes its existing read-only POST /preview calculation. Browser 6/6, existing Sportsbook exit 17/17, combined-return unit 6/6, web typecheck, and changed-source lint 0 errors (7 existing Workbench warnings). Native Confirm external Back still checks entered Back stake/odds even when independently displayed Actual back stake is blank; no popout text presents those entries as proof. Actual-evidence capture remains a separate owner decision. Positive Status transitions, native Back/Status writes and normal deployment are not included. |
+
 ## 7 December Accounts release and Operations design decisions — #118
 
 | ID | Decision evidence and requested outcome | Status |

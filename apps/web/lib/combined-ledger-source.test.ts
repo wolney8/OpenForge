@@ -65,6 +65,8 @@ describe("combined ledger native contracts", () => {
     expect(safeCombinedLedgerReturn("accounts", "/tracker/accounts?profile=profile-demo-001&q=Bookmaker+A&page=2&size=16")).toBe("/tracker/accounts?profile=profile-demo-001&q=Bookmaker+A&page=2&size=16");
     expect(safeCombinedLedgerReturn("sportsbook-bets", "/tracker/sportsbook-bets?f_status=Placed&f_bookmaker=Bookmaker+A")).toBe("/tracker/sportsbook-bets?f_status=Placed&f_bookmaker=Bookmaker+A");
     expect(safeCombinedLedgerReturn("sportsbook-bets", "/tracker/sportsbook-bets?warning=profile-demo-001%3A%3ASB-001&sy=480&sx=120")).toBe("/tracker/sportsbook-bets?warning=profile-demo-001%3A%3ASB-001&sy=480&sx=120");
+    expect(safeCombinedLedgerReturn("sportsbook-bets", "/tracker/sportsbook-bets?profile=profile-demo-001&cellReturn=profile-demo-001%3A%3ASB-001%7Cback_bet_status&sy=480&sx=120")).toBe("/tracker/sportsbook-bets?profile=profile-demo-001&cellReturn=profile-demo-001%3A%3ASB-001%7Cback_bet_status&sy=480&sx=120");
+    expect(safeCombinedLedgerReturn("sportsbook-bets", "/tracker/sportsbook-bets?cellReturn=..%2Fadmin%7Cstatus")).toBeUndefined();
     expect(safeCombinedLedgerReturn("sportsbook-bets", "/tracker/sportsbook-bets?warning=%2Fadmin&sy=-1")).toBeUndefined();
     expect(safeCombinedLedgerReturn("accounts", "/tracker/accounts?f_bookmaker=Bookmaker+A")).toBeUndefined();
     expect(safeCombinedLedgerReturn("accounts", "//evil.invalid/tracker/accounts")).toBeUndefined();
