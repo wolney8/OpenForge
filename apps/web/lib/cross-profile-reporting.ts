@@ -24,6 +24,8 @@ export type ProfileComparisonRow = {
   profileCode: string;
   status: string;
   grossBettingPnl: number;
+  promotionalWins: number;
+  realisedPnl: number;
   grossBettingPnlAggregate: FinancialAggregateResult;
   retainedProfit: number;
   retainedProfitAggregate: FinancialAggregateResult;
@@ -51,6 +53,7 @@ export type CrossProfileReportingResult = {
   incompleteCashAccountCount: number;
   selectedRangeFinancials: {
     grossBettingPnl: FinancialAggregateResult;
+    realisedPnl: FinancialAggregateResult;
     retainedProfit: FinancialAggregateResult;
   };
   profileRows: ProfileComparisonRow[];
@@ -73,6 +76,7 @@ function emptyReportRow(periodKey: string, periodLabel: string): ReportRow {
     freeBetPnl: 0,
     casinoPnl: 0,
     eachWayExtraPlacePnl: 0,
+    promotionalWins: 0,
     totalPnl: 0,
     withdrawals: 0,
     costs: 0,
@@ -89,10 +93,11 @@ function aggregateReportRows(rows: ReportRow[]): ReportRow[] {
     aggregate.freeBetPnl += row.freeBetPnl;
     aggregate.casinoPnl += row.casinoPnl;
     aggregate.eachWayExtraPlacePnl += row.eachWayExtraPlacePnl;
+    aggregate.promotionalWins = (aggregate.promotionalWins ?? 0) + (row.promotionalWins ?? 0);
     aggregate.withdrawals += row.withdrawals;
     aggregate.costs += row.costs;
     aggregate.totalPnl =
-      aggregate.sportsbookPnl + aggregate.freeBetPnl + aggregate.casinoPnl + aggregate.eachWayExtraPlacePnl;
+      aggregate.sportsbookPnl + aggregate.freeBetPnl + aggregate.casinoPnl + aggregate.eachWayExtraPlacePnl + (aggregate.promotionalWins ?? 0);
     aggregate.retainedProfit = aggregate.totalPnl + aggregate.withdrawals + aggregate.costs;
     periods.set(row.periodKey, aggregate);
   }
@@ -134,6 +139,8 @@ export function aggregateCrossProfileReporting(
       profileCode,
       status,
       grossBettingPnl: summary.reportingModel.selectedRange.grossBettingPnl,
+      promotionalWins: summary.reportingModel.selectedRange.promotionalWins ?? 0,
+      realisedPnl: summary.reportingModel.selectedRange.realisedPnl ?? summary.reportingModel.selectedRange.grossBettingPnl,
       grossBettingPnlAggregate: summary.reportingModel.selectedRange.grossBettingPnlAggregate,
       retainedProfit: summary.reportingModel.selectedRange.retainedProfit,
       retainedProfitAggregate: summary.reportingModel.selectedRange.retainedProfitAggregate,
@@ -155,6 +162,8 @@ export function aggregateCrossProfileReporting(
   const totals = profileRows.reduce(
     (aggregate, row) => ({
       grossBettingPnl: aggregate.grossBettingPnl + row.grossBettingPnl,
+      promotionalWins: aggregate.promotionalWins + row.promotionalWins,
+      realisedPnl: aggregate.realisedPnl + row.realisedPnl,
       retainedProfit: aggregate.retainedProfit + row.retainedProfit,
       cashSnapshot: aggregate.cashSnapshot + row.cashSnapshot,
       openCurrentValue: aggregate.openCurrentValue + row.openCurrentValue,
@@ -171,6 +180,8 @@ export function aggregateCrossProfileReporting(
     }),
     {
       grossBettingPnl: 0,
+      promotionalWins: 0,
+      realisedPnl: 0,
       retainedProfit: 0,
       cashSnapshot: 0,
       openCurrentValue: 0,
@@ -191,6 +202,13 @@ export function aggregateCrossProfileReporting(
   const selectedRangeFinancials = {
     grossBettingPnl: combineFinancialAggregates(
       profiles.map((profile) => profile.summary.reportingModel.selectedRange.grossBettingPnlAggregate),
+    ),
+    realisedPnl: combineFinancialAggregates(
+      profiles.flatMap((profile) => [
+        profile.summary.reportingModel.selectedRange.grossBettingPnlAggregate,
+        { knownValue: profile.summary.reportingModel.selectedRange.promotionalWins ?? 0,
+          knownCount: 1, unknownCount: 0, isComplete: true },
+      ]),
     ),
     retainedProfit: combineFinancialAggregates(
       profiles.map((profile) => profile.summary.reportingModel.selectedRange.retainedProfitAggregate),

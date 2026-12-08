@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { DesignPageHead } from "@/components/design-ledger-screen";
@@ -39,6 +40,11 @@ export function OpportunitiesPage() {
   return <main className="page-shell" data-pd-id="opportunities.page">
     <DesignPageHead><div><h1>Opportunities</h1></div></DesignPageHead>
     <DesignOpportunityOverview intro="Capture source wording as an unsaved draft, or review existing Profile-owned Prospecting records. Advisory opportunities are not confirmed promotions." onCapture={() => router.push(trackerHref("quick"))} onReview={() => router.push(trackerHref("prospecting"))} title="Opportunities" />
+    {process.env.NEXT_PUBLIC_OPENFORGE_FTP_PRIZES_ENABLED === "true" && scope ?
+      <section className={styles.surface} data-pd-id="opportunities.ftp-prizes"><h2>Free-to-play prize activity</h2>
+        <p>Record a no-stake prize for this Profile. Credit and Account reconciliation are separate.</p>
+        <Link href={`/profiles/${encodeURIComponent(scope)}/tracker/ftp-prizes`}>Record or review FTP prizes</Link>
+      </section> : null}
     <section className={styles.surface} data-pd-id="opportunities.source-list">
       <h2>Profile opportunities</h2>
       <p>Review offers from authorised Profile Accounts. Availability and actions belong to each Profile.</p>

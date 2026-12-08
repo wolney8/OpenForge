@@ -121,6 +121,18 @@ export type CashAdjustmentSummaryRecord = {
   week_label: string;
 };
 
+export type FtpPrizeSummaryRecord = {
+  prize_id: string;
+  profile_id: string;
+  bookmaker: string;
+  game_round: string;
+  prize_type: "withdrawable_cash" | "free_bet_token" | "restricted_bonus" | "unknown";
+  amount: string | null;
+  award_date: string;
+  credit_status: "pending" | "unverified" | "credited" | "retracted";
+  credit_date: string | null;
+};
+
 export type EachWayExtraPlaceSummaryRecord = {
   each_way_extra_place_id: string;
   placed_at: string;
@@ -154,6 +166,7 @@ export type TrackerSummaryDataset = {
   freeBets: FreeBetSummaryRecord[];
   casinoOffers: CasinoSummaryRecord[];
   cashAdjustments: CashAdjustmentSummaryRecord[];
+  ftpPrizes?: FtpPrizeSummaryRecord[];
   eachWayExtraPlaces?: EachWayExtraPlaceSummaryRecord[];
   balanceSnapshots?: BalanceSnapshotSummaryRecord[];
 };
@@ -238,6 +251,7 @@ export type ReportRow = {
   freeBetPnl: number;
   casinoPnl: number;
   eachWayExtraPlacePnl: number;
+  promotionalWins?: number;
   totalPnl: number;
   withdrawals: number;
   costs: number;
@@ -245,7 +259,7 @@ export type ReportRow = {
 };
 
 export type ModuleBreakdownRow = {
-  moduleKey: "sportsbook" | "free-bets" | "casino" | "each-way-extra-places" | "cash-adjustments";
+  moduleKey: "sportsbook" | "free-bets" | "casino" | "each-way-extra-places" | "cash-adjustments" | "promotional-wins";
   label: string;
   rowCount: number;
   reportingValue: number;
@@ -293,6 +307,7 @@ export type TrackerSummaryResult = {
     openCurrentValue: number;
     settledFinalValue: number;
     overallPnl: number;
+    promotionalWins?: number;
   };
   betsQuickView: {
     openBets: number;
@@ -326,6 +341,8 @@ export type TrackerSummaryResult = {
   reportingModel: {
     selectedRange: {
       grossBettingPnl: number;
+      promotionalWins?: number;
+      realisedPnl?: number;
       grossBettingPnlAggregate: FinancialAggregateResult;
       cashAdjustments: number;
       retainedProfit: number;
@@ -491,12 +508,12 @@ function eachWayExtraPlaceDisplayValue(row: EachWayExtraPlaceSummaryRecord): num
 
 export type FormalReportRecord = {
   id: string;
-  module: "sportsbook-bets" | "free-bets" | "casino-offers" | "each-way-extra-places" | "cash-adjustments";
+  module: "sportsbook-bets" | "free-bets" | "casino-offers" | "each-way-extra-places" | "cash-adjustments" | "ftp-prizes";
   label: string;
   date: Date;
   weekKey: string;
   value: number;
-  component: "sportsbookPnl" | "freeBetPnl" | "casinoPnl" | "eachWayExtraPlacePnl" | "withdrawals" | "costs" | "funding";
+  component: "sportsbookPnl" | "freeBetPnl" | "casinoPnl" | "eachWayExtraPlacePnl" | "promotionalWins" | "withdrawals" | "costs" | "funding";
 };
 
 // One projection feeds both the formal tables and their source-record drilldown.
@@ -527,6 +544,12 @@ export function buildFormalReportRecords(dataset: TrackerSummaryDataset): Formal
   for (const row of dataset.cashAdjustments) add(row.cash_adjustment_id, "cash-adjustments",
     row.description || row.adjustment_type, row.adjustment_date, readSummaryMoney(row.signed_amount),
     row.adjustment_type === "Withdrawal" ? "withdrawals" : costAdjustmentTypes.has(row.adjustment_type) ? "costs" : "funding");
+  for (const row of dataset.ftpPrizes ?? []) {
+    if (row.prize_type === "withdrawable_cash" && row.credit_status === "credited" && row.credit_date && row.amount) {
+      add(row.prize_id, "ftp-prizes", row.game_round, row.credit_date,
+        readSummaryMoney(row.amount), "promotionalWins");
+    }
+  }
   return records;
 }
 
@@ -736,6 +759,7 @@ function buildReportAccumulator() {
     freeBetPnl: 0,
     casinoPnl: 0,
     eachWayExtraPlacePnl: 0,
+    promotionalWins: 0,
     totalPnl: 0,
     withdrawals: 0,
     costs: 0,
@@ -792,7 +816,7 @@ function pushOrAdd(
     existing.sportsbookPnl +
     existing.freeBetPnl +
     existing.casinoPnl +
-    existing.eachWayExtraPlacePnl;
+    existing.eachWayExtraPlacePnl + (existing.promotionalWins ?? 0);
   existing.retainedProfit = existing.totalPnl + existing.withdrawals + existing.costs;
   store.set(key, existing);
 }
@@ -890,6 +914,12 @@ export function summarizeTrackerData(
   const eachWayExtraPlacesInRange = (dataset.eachWayExtraPlaces ?? []).filter((row) =>
     dateWithinRange(parseDateInput(row.placed_at), resolvedDateRange)
   );
+  const creditedPrizesInRange = (dataset.ftpPrizes ?? []).filter((row) =>
+    row.prize_type === "withdrawable_cash" && row.credit_status === "credited" &&
+    !!row.credit_date && !!row.amount &&
+    dateWithinRange(parseDateInput(row.credit_date), resolvedDateRange)
+  );
+  const promotionalWins = creditedPrizesInRange.reduce((total, row) => total + readSummaryMoney(row.amount), 0);
   const recentBalanceSnapshots = (dataset.balanceSnapshots ?? [])
     .filter((row) => dateWithinRange(parseDateInput(row.snapshot_at), resolvedDateRange))
     .sort((left, right) => right.snapshot_at.localeCompare(left.snapshot_at))
@@ -1222,6 +1252,9 @@ export function summarizeTrackerData(
   const cashAdjustmentReportingAggregate = aggregateFinancialValues(
     cashAdjustmentsInRange.map((row) => readSummaryMoney(row.signed_amount)),
   );
+  const promotionalWinsAggregate = aggregateFinancialValues(
+    creditedPrizesInRange.map((row) => readSummaryMoney(row.amount)),
+  );
   const moduleBreakdown: ModuleBreakdownRow[] = [
     {
       moduleKey: "sportsbook",
@@ -1258,6 +1291,13 @@ export function summarizeTrackerData(
       reportingValue: eachWayExtraPlaceReportingValue,
       reportingAggregate: extraPlaceReportingAggregate,
     },
+    ...(dataset.ftpPrizes ? [{
+      moduleKey: "promotional-wins" as const,
+      label: "Promotional wins",
+      rowCount: creditedPrizesInRange.length,
+      reportingValue: promotionalWins,
+      reportingAggregate: promotionalWinsAggregate,
+    }] : []),
   ];
   const bookmakerMap = new Map<string, BookmakerBreakdownRow>();
   const bookmakerRow = (bookmaker: string) =>
@@ -1333,6 +1373,7 @@ export function summarizeTrackerData(
     freeBetReportingValue +
     casinoReportingValue +
     eachWayExtraPlaceReportingValue +
+    promotionalWins +
     withdrawals +
     deductionsAndSubscriptions;
   const grossBettingPnlAggregate = combineFinancialAggregates([
@@ -1343,6 +1384,7 @@ export function summarizeTrackerData(
   ]);
   const retainedProfitAggregate = combineFinancialAggregates([
     grossBettingPnlAggregate,
+    promotionalWinsAggregate,
     aggregateFinancialValues(
       cashAdjustmentsInRange
         .filter((row) => row.adjustment_type === "Withdrawal" || costAdjustmentTypes.has(row.adjustment_type))
@@ -1398,7 +1440,8 @@ export function summarizeTrackerData(
         sportsbookOpenCurrentValue + freeBetOpenCurrentValue + eachWayExtraPlaceOpenCurrentValue,
       settledFinalValue:
         sportsbookSettledFinalValue + freeBetSettledFinalValue + casinoSettledFinalValue + eachWayExtraPlaceSettledFinalValue,
-      overallPnl: sportsbookReportingValue + freeBetReportingValue + casinoReportingValue + eachWayExtraPlaceReportingValue,
+      overallPnl: sportsbookReportingValue + freeBetReportingValue + casinoReportingValue + eachWayExtraPlaceReportingValue + promotionalWins,
+      promotionalWins,
     },
     betsQuickView: {
       openBets: openSportsbook.length + openFreeBets.length + openCasino.length + openEachWayExtraPlaces.length,
@@ -1432,6 +1475,8 @@ export function summarizeTrackerData(
     reportingModel: {
       selectedRange: {
         grossBettingPnl: sportsbookReportingValue + freeBetReportingValue + casinoReportingValue + eachWayExtraPlaceReportingValue,
+        promotionalWins,
+        realisedPnl: sportsbookReportingValue + freeBetReportingValue + casinoReportingValue + eachWayExtraPlaceReportingValue + promotionalWins,
         grossBettingPnlAggregate,
         cashAdjustments: selectedRangeCashAdjustments,
         retainedProfit,

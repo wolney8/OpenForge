@@ -278,6 +278,7 @@ function ReportTable({
               <th scope="col">Sportsbook</th>
               <th scope="col">Free Bets</th>
               <th scope="col">Casino</th>
+              <th scope="col">Promotional wins</th>
               <th scope="col">Total P&amp;L</th>
               <th scope="col">Withdrawals</th>
               <th scope="col">Costs</th>
@@ -288,7 +289,7 @@ function ReportTable({
           <tbody>
             {filteredRows.length === 0 ? (
               <tr>
-                <td colSpan={9}>No formal report periods match these filters.</td>
+                <td colSpan={10}>No formal report periods match these filters.</td>
               </tr>
             ) : (
               visibleRows.map((row) => {
@@ -308,6 +309,7 @@ function ReportTable({
                   <td><FinancialValue value={row.sportsbookPnl} /></td>
                   <td><FinancialValue value={row.freeBetPnl} /></td>
                   <td><FinancialValue value={row.casinoPnl} /></td>
+                  <td><FinancialValue value={row.promotionalWins ?? 0} /></td>
                   <td><FinancialValue value={row.totalPnl} /></td>
                   <td><FinancialValue value={row.withdrawals} /></td>
                   <td><FinancialValue value={row.costs} /></td>
@@ -615,6 +617,7 @@ export function CrossProfileAnalytics({
             freeBets: result.sources.freeBets,
             casinoOffers: result.sources.casinoOffers,
             cashAdjustments: result.sources.cashAdjustments,
+            ftpPrizes: result.sources.ftpPrizes,
             eachWayExtraPlaces: result.sources.eachWayExtraPlaces,
             balanceSnapshots: result.sources.balanceSnapshots,
           });
@@ -1190,7 +1193,7 @@ export function CrossProfileAnalytics({
   const reportingIsLoading = isLoading && activeTab !== "profiles";
   const failedProfileIds = new Set(failures.map((failure) => failure.profileId));
   const cashMetric = { key: "cash", label: "Known cash", value: selectedReadState === "ready" && combined.incompleteCashAccountCount > 0 ? <FinancialValue value={combined.knownCashSubtotal} animate={false} tone="inherit" /> : <FinancialReadValue state={selectedReadState} subject="Account cash" value={combined.totals.cashSnapshot} animate={false} tone="inherit" />, description: combined.incompleteCashAccountCount > 0 ? `Incomplete · ${combined.incompleteCashAccountCount} Account ${combined.incompleteCashAccountCount === 1 ? "balance" : "balances"} missing` : "Current Account balances" };
-  const pnlMetric = { key: "pnl", label: "Selected range P&L", value: <FinancialAggregateReadValue aggregate={combined.selectedRangeFinancials.grossBettingPnl} label="selected range profit and loss" state={selectedReadState} subject="profit and loss" />, description: `${preset} · governed reporting values${combined.selectedRangeFinancials.grossBettingPnl.unknownCount ? ` · ${combined.selectedRangeFinancials.grossBettingPnl.unknownCount} unavailable` : ""}${trackerRangeActiveProfilesCombined.sportsbookHistoricalFinancialIssues?.length ? ` · ${trackerRangeActiveProfilesCombined.sportsbookHistoricalFinancialIssues.length} settled ${trackerRangeActiveProfilesCombined.sportsbookHistoricalFinancialIssues.length === 1 ? "record lacks" : "records lack"} P&L` : ""}` };
+  const pnlMetric = { key: "pnl", label: "Selected range P&L", value: <FinancialAggregateReadValue aggregate={combined.selectedRangeFinancials.realisedPnl} label="selected range profit and loss" state={selectedReadState} subject="profit and loss" />, description: `${preset} · betting and verified Promotional wins; prizes excluded from fee base${combined.selectedRangeFinancials.grossBettingPnl.unknownCount ? ` · ${combined.selectedRangeFinancials.grossBettingPnl.unknownCount} unavailable betting values` : ""}${trackerRangeActiveProfilesCombined.sportsbookHistoricalFinancialIssues?.length ? ` · ${trackerRangeActiveProfilesCombined.sportsbookHistoricalFinancialIssues.length} settled ${trackerRangeActiveProfilesCombined.sportsbookHistoricalFinancialIssues.length === 1 ? "record lacks" : "records lack"} P&L` : ""}` };
   const liabilityMetric = { key: "liability", label: "Current liability", value: <FinancialReadValue state={selectedReadState} subject="current liability" value={combined.totals.currentLiability} animate={false} tone="inherit" />, description: `Open sportsbook, Free Bet and Extra Place exposure${trackerRangeActiveProfilesCombined.sportsbookCommittedFinancialIssues?.length ? ` · ${trackerRangeActiveProfilesCombined.sportsbookCommittedFinancialIssues.length} open ${trackerRangeActiveProfilesCombined.sportsbookCommittedFinancialIssues.length === 1 ? "position needs" : "positions need"} details` : !Number.isFinite(combined.totals.currentLiability) && selectedReadState === "ready" ? " · incomplete" : ""}` };
   const hasUnresolvedPositionValue = selectedReadState === "ready" && (!combined.selectedRangeFinancials.grossBettingPnl.isComplete || !Number.isFinite(combined.totals.currentLiability));
 
@@ -1559,7 +1562,7 @@ export function CrossProfileAnalytics({
           <DesignPositionSurface labelledBy="position-profile-heading" dataPdId="position.profile-table">
             <DesignPositionSectionHead id="position-profile-heading" title="Profiles · financial position" action={<span>{reportScopeLabel} · {preset}</span>} />
             <LedgerTableScroll className="table-shell v2-position-table" dataPdId="position.financial-table-scroll" mode="read-only" visualV2><table><thead><tr><th scope="col">Profile</th><th scope="col">Selected range P&amp;L</th><th scope="col">Current / projected</th><th scope="col">Current liability</th><th scope="col">Fees earned</th><th scope="col">Available to withdraw</th><th scope="col">Cash readiness</th><th scope="col">Report</th></tr></thead><tbody>
-              {combined.profileRows.map((row) => <tr key={row.profileId}><th scope="row"><strong>{row.displayName}</strong><small>{row.profileCode}</small></th><td><FinancialAggregateReadValue aggregate={row.grossBettingPnlAggregate} label={`${row.displayName} profit and loss`} state={profileReadState([row.profileId])} subject="profit and loss" /></td><td><FinancialReadValue state={profileReadState([row.profileId])} subject="open current value" value={row.openCurrentValue} animate={false} /></td><td><FinancialReadValue state={profileReadState([row.profileId])} subject="current liability" value={row.currentLiability} animate={false} /></td><td><FinancialReadValue state={profileReadState([row.profileId], "fees")} subject="fees earned" value={feePositionByProfile.get(row.profileId)?.feesEarned ?? Number.NaN} animate={false} /></td><td><FinancialReadValue state={profileReadState([row.profileId], "fees")} subject="available fees" value={feePositionByProfile.get(row.profileId)?.availableToWithdraw ?? Number.NaN} animate={false} /></td><td><FinancialReadValue state={profileReadState([row.profileId])} subject="Account cash" value={row.cashSnapshot} animate={false} /></td><td><Link href={`/profiles/${row.profileId}/tracker/reports`}>View report</Link></td></tr>)}
+              {combined.profileRows.map((row) => <tr key={row.profileId}><th scope="row"><strong>{row.displayName}</strong><small>{row.profileCode}</small></th><td><FinancialReadValue state={profileReadState([row.profileId])} subject="profit and loss including Promotional wins" value={row.realisedPnl} /></td><td><FinancialReadValue state={profileReadState([row.profileId])} subject="open current value" value={row.openCurrentValue} animate={false} /></td><td><FinancialReadValue state={profileReadState([row.profileId])} subject="current liability" value={row.currentLiability} animate={false} /></td><td><FinancialReadValue state={profileReadState([row.profileId], "fees")} subject="fees earned" value={feePositionByProfile.get(row.profileId)?.feesEarned ?? Number.NaN} animate={false} /></td><td><FinancialReadValue state={profileReadState([row.profileId], "fees")} subject="available fees" value={feePositionByProfile.get(row.profileId)?.availableToWithdraw ?? Number.NaN} animate={false} /></td><td><Link href={`/profiles/${row.profileId}/tracker/reports`}>View report</Link></td></tr>)}
             </tbody></table></LedgerTableScroll>
             <p className="field-hint">Known and unknown values retain their source readiness. Fees and withdrawal detail remain in Fees; open source records remain in the Profile tracker.</p>
           </DesignPositionSurface>
@@ -1761,7 +1764,7 @@ export function CrossProfileAnalytics({
               <div className="dashboard-visual-header"><div><span className="eyebrow">Combined P&amp;L</span><h3>Selected Range Performance</h3></div><span className="badge">{preset}</span></div>
               <div className="dashboard-hero-value is-compact">
                 <FinancialAggregateReadValue
-                  aggregate={combined.selectedRangeFinancials.grossBettingPnl}
+                  aggregate={combined.selectedRangeFinancials.realisedPnl}
                   label="combined selected range profit and loss"
                   state={selectedReadState}
                   subject="combined profit and loss"

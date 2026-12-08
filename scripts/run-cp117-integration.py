@@ -41,7 +41,7 @@ def validate_ports(web: int, api: int, auth: int) -> None:
 
 
 def fixture_environment(
-    root: Path, runtime: Path, web: int, api: int
+    root: Path, runtime: Path, web: int, api: int, ftp_prize: bool = False
 ) -> dict[str, str]:
     # An inherited owner setting cannot override the generated fixture configuration.
     env = {
@@ -96,6 +96,9 @@ def fixture_environment(
             "PYTHONDONTWRITEBYTECODE": "1",
         }
     )
+    if ftp_prize:
+        env["OPENFORGE_FTP_PRIZES_ISOLATED_ENABLED"] = "true"
+        env["NEXT_PUBLIC_OPENFORGE_FTP_PRIZES_ENABLED"] = "true"
     return env
 
 
@@ -389,6 +392,7 @@ def main() -> int:
         help="Retain the disposable review runtime after tests",
     )
     parser.add_argument("--grep", help="Focused V2 test selection; rollback still runs")
+    parser.add_argument("--ftp-prize", action="store_true", help="Install only the disposable FTP prize candidate schema")
     parser.add_argument(
         "--visual",
         action="store_true",
@@ -433,7 +437,7 @@ def main() -> int:
         )
         runtime = Path(temporary_manager.name)
         runtime.chmod(0o700)
-        env = fixture_environment(ROOT, runtime, args.web_port, args.api_port)
+        env = fixture_environment(ROOT, runtime, args.web_port, args.api_port, args.ftp_prize)
         envfile = runtime / "synthetic.env"
         fd = os.open(envfile, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         with os.fdopen(fd, "w") as stream:
@@ -444,10 +448,17 @@ def main() -> int:
         # This additive schema is installed only in the disposable candidate.
         # Ordinary API startup and normal-owner storage remain untouched.
         from openforge_api.account_capability_migration import apply_to_connection
+        from openforge_api.config import settings
         from openforge_api.db import connect
 
         with connect() as candidate_connection:
             apply_to_connection(candidate_connection)
+        if args.ftp_prize:
+            from openforge_api.ftp_prize_migration import apply_to_disposable_database
+
+            result = apply_to_disposable_database(settings.database_path)
+            if result != {"installed": True, "prizes": 0, "audit": 0}:
+                raise RuntimeError("Disposable FTP prize migration did not produce the expected empty schema")
 
         class Bootstrap(BaseHTTPRequestHandler):
             def log_message(self, *_: object) -> None:
@@ -541,6 +552,7 @@ def main() -> int:
             launch_env = {
                 **env,
                 "OPENFORGE_FUND_MANAGER_UX_V2": "false" if legacy else "true",
+                "NEXT_PUBLIC_OPENFORGE_FTP_PRIZES_ENABLED": "false" if legacy else env.get("NEXT_PUBLIC_OPENFORGE_FTP_PRIZES_ENABLED", "false"),
             }
             process = subprocess.Popen(
                 command,

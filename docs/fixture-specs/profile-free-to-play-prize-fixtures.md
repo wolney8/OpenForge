@@ -1,6 +1,6 @@
 # #72 proposed free-to-play prize fixtures
 
-Status: proposal only. No financial formula or storage change has been approved. All identities are fictional.
+Status: owner-approved isolated implementation fixtures; normal-local activation remains separate. All identities are fictional.
 
 | Fixture | Evidence | Proposed assertion after reporting decision |
 | --- | --- | --- |
@@ -12,4 +12,4 @@ Status: proposal only. No financial formula or storage change has been approved.
 | `FTP-ISOLATION-001` | Another Profile and viewer | Cannot read or mutate `PROFILE-FTP-001` prize; combined totals include it only for an authorised Profile. |
 | `FTP-RETRY-001` | Matching and conflicting operation retries | Matching retry returns the original prize; conflicting retry fails without another amount or audit event. |
 
-Exact P&L, fee-base and reconciliation expected values must be filled from the owner's decisions and approved calculation contract before implementation tests assert them.
+The deterministic cash expectation is £45 Promotional wins on the actual credit date, £0 fee-base increment and no Account-balance or Cash Adjustment Net mutation. A later £45 withdrawal leaves realised P&L at £45 and contributes a separate −£45 signed cash movement. Pending and non-cash awards contribute £0 realised cash. See the approved isolated [calculation contract](../calculation-contracts/ftp-promotional-wins-calculation-contract.md).

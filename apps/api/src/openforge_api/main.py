@@ -98,6 +98,10 @@ if settings.ledger_views_isolated_enabled or settings.ledger_views_normal_enable
     from openforge_api.ledger_views import router as ledger_views_router
 
     app.include_router(ledger_views_router)
+if settings.ftp_prizes_isolated_enabled:
+    from openforge_api.ftp_prizes import router as ftp_prizes_router
+
+    app.include_router(ftp_prizes_router)
 app.include_router(oddsmatcher_router)
 app.include_router(oddsmatcher_global_router)
 app.include_router(free_bets_router)

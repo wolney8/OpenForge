@@ -951,3 +951,35 @@ it("uses the operational Multi-Lay market reservation, not primary-fill liabilit
   expect(result.betsQuickView.currentLiability).toBe(14);
   expect(result.profitQuickView.sportsbook.reportingValue).toBe(7.1);
 });
+
+it("counts a verified £45 no-stake cash prize once on credit date and not on withdrawal", () => {
+  const source: TrackerSummaryDataset = {
+    accounts: [], sportsbookBets: [], freeBets: [], casinoOffers: [],
+    eachWayExtraPlaces: [], cashAdjustments: [],
+    ftpPrizes: [{ prize_id: "FTP-CASH-001", profile_id: "PROFILE-FTP-001",
+      bookmaker: "Bookmaker A", game_round: "Fictional football quiz — round 1",
+      prize_type: "withdrawable_cash", amount: "45.00", award_date: "2026-12-01",
+      credit_status: "pending", credit_date: null }],
+  };
+  const range = resolveDateRange({ preset: "All Dates", today: new Date("2026-12-08T12:00:00Z") });
+  expect(summarizeTrackerData(source, range).reportingModel.selectedRange.promotionalWins).toBe(0);
+  source.ftpPrizes!.push({ ...source.ftpPrizes![0]!, prize_id: "FTP-TOKEN-001",
+    prize_type: "free_bet_token", credit_status: "credited", credit_date: "2026-12-03" });
+  source.ftpPrizes![0] = { ...source.ftpPrizes![0]!, credit_status: "credited", credit_date: "2026-12-03" };
+  const credited = summarizeTrackerData(source, range);
+  expect(credited.reportingModel.selectedRange.promotionalWins).toBe(45);
+  expect(credited.reportingModel.selectedRange.realisedPnl).toBe(45);
+  expect(credited.reportingModel.selectedRange.grossBettingPnl).toBe(0);
+  expect(credited.weeklyReports[0]?.promotionalWins).toBe(45);
+  expect(buildFormalReportRecords(source).filter(row => row.component === "promotionalWins")
+    .map(row => [row.id, row.value, row.date.toISOString().slice(0, 10)])).toEqual([
+      ["FTP-CASH-001", 45, "2026-12-03"]]);
+  source.cashAdjustments.push({ cash_adjustment_id: "WITHDRAW-001", adjustment_date: "2026-12-05",
+    direction: "Out", amount: "45.00", adjustment_type: "Withdrawal", linked_account: "Bookmaker A",
+    description: "Later withdrawal", signed_amount: "-45.00", week_label: "" });
+  const withdrawn = summarizeTrackerData(source, range);
+  expect(withdrawn.reportingModel.selectedRange.realisedPnl).toBe(45);
+  expect(withdrawn.weeklyReports[0]?.totalPnl).toBe(45);
+  expect(withdrawn.weeklyReports[0]?.withdrawals).toBe(-45);
+  expect(withdrawn.weeklyReports[0]?.retainedProfit).toBe(0);
+});

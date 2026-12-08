@@ -1,6 +1,6 @@
 # #72 — Profile free-to-play prize recording proposal
 
-Status: **design decision required; no financial implementation or migration approved**. This is the separate `FTP-PRIZE-001` slice. All examples are fictional.
+Status: **owner-approved for isolated implementation and migration rehearsal on 8 December 2026; normal-local activation not approved**. This is the separate `FTP-PRIZE-001` slice. All examples are fictional. The calculation authority is [FTP Promotional wins](../calculation-contracts/ftp-promotional-wins-calculation-contract.md).
 
 ## Existing authorities checked
 
@@ -34,17 +34,14 @@ The card shows **Recorded prize**, **Credit status**, **Account reconciliation**
 
 Pending, unknown and restricted rewards carry no realised cash amount. A free-bet token may be linked to an existing independently authorised Free Bet record once its provenance is represented; its £45 face value is never recognised as cash or realised profit. The current linked-award command cannot issue a no-stake quiz token because it requires placed qualifying activity.
 
-## Proposed reporting rule and decisions
+## Approved isolated reporting rule and remaining decision
 
-Recommended initial rule: count **verified withdrawable cash only after actual credit** once in a distinct `Promotional wins` line, using the recorded credit date for realised reporting. Preserve award date as source evidence. Do not add the prize to Cash Adjustment Net or directly to Account balance. Show the credited prize in Profile reporting and the cross-Profile aggregate only through the Profile-scoped source. A withdrawal changes cash/retained position under the existing withdrawal contract but does not reverse or repeat the promo win.
+The owner approved verified withdrawable cash in realised Profile and authorised combined P&L on the actual credit date as a distinct Promotional wins component; exclusion from the fee base; and explicit external transaction/statement confirmation with actual credit date and same-Profile bookmaker Account. Pending, token, restricted and unknown awards remain evidence only. Standalone token issuance is out of this slice. Credited-prize correction/revocation historical reporting remains the explicit unresolved decision, so the initial candidate rejects that mutation without losing its audit trail.
 
-Owner decisions before implementation:
+The approved rule counts **verified withdrawable cash only after actual credit** once in a distinct `Promotional wins` line, using the recorded credit date for realised Profile and authorised combined reporting. Award date remains separate source evidence. It never enters Cash Adjustment Net or Account balance. A later withdrawal changes the separate cash movement/retained position and does not reverse or repeat the promo win. Promotional wins are excluded from the fee base. Credited requires the operator to check an external transaction or statement, enter its actual date, and link a same-Profile bookmaker Account.
 
-1. **P&L scope:** approve adding credited promotional cash to realised Profile/combined P&L as a separately labelled component, or keep it outside P&L in a distinct income report. The current approved `total_pnl` formula has no such component.
-2. **Fees:** confirm whether promotional cash enters the management/investment fee base. Recommendation: exclude it initially and show the exclusion explicitly; the current fee-base contract admits only settled Sportsbook, Free Bet and Casino sources. Any inclusion needs its own contract and fixtures.
-3. **Credit proof and Account link:** confirm the minimum evidence for `Credited` (manual confirmation plus date and Account, or a separately observed balance movement) and how to present a discrepancy. Recommendation: require explicit manual credit confirmation and show Account balance observation as independent reconciliation; never infer credit from the current balance alone.
-4. **Standalone token lineage:** approve a separately sourced Free Bet award/attachment rule if no-stake tokens must be tracked as awarded credit. Until then, retain the prize evidence without converting its face value to cash or fabricating a Sportsbook parent.
+The remaining historical-reporting decision is how to correct or revoke an already credited prize: restate the original credit period, post a dated compensating adjustment, or retain both as-reported and current views. This candidate rejects such a write rather than silently choosing. Standalone token lineage and recurring offer reviews also remain separate.
 
-## Next implementation tranche after decisions
+## Isolated candidate and normal activation boundary
 
-Approve a versioned Profile-owned prize store and audit, one native entry/reopen/correction journey, a read-only reconciliation link to the Account, Profile/combined reporting adapters for the chosen rule, portable export/restore, and deterministic isolation/idempotency/reporting tests. Rehearse any additive migration in disposable storage; normal-owner migration and deployment require separate approval. The #72 recurring offer-review and task scheduling scope remains open and separate.
+The candidate implements the Profile-owned prize store and append-only audit, entry/reopen/uncredited correction, external-credit confirmation, Profile/combined reporting, and portable export/restore. Its additive migration is installed only in disposable storage. Normal-owner migration, API/web flag activation and deployment require a separate reviewed procedure and approval. The #72 recurring offer-review and task-scheduling scope remains open and separate.

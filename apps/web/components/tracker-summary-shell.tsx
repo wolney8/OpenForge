@@ -47,6 +47,7 @@ import {
   type CasinoSummaryRecord,
   type EachWayExtraPlaceSummaryRecord,
   type FreeBetSummaryRecord,
+  type FtpPrizeSummaryRecord,
   type DatePreset,
   type SportsbookSummaryRecord,
   type TrackerSummaryDataset,
@@ -288,6 +289,7 @@ export function TrackerSummaryShell({ profileId, profileTitle, variant, visualV2
       freeBets: `${apiBaseUrl}/profiles/${profileId}/free-bets`,
       casinoOffers: `${apiBaseUrl}/profiles/${profileId}/casino-offers`,
       cashAdjustments: `${apiBaseUrl}/profiles/${profileId}/cash-adjustments`,
+      ftpPrizes: `${apiBaseUrl}/profiles/${profileId}/ftp-prizes`,
       eachWayExtraPlaces: `${apiBaseUrl}/profiles/${profileId}/each-way-extra-places`,
       balanceSnapshots: `${apiBaseUrl}/profiles/${profileId}/balance-snapshots`,
       feePeriods: `${apiBaseUrl}/profiles/${profileId}/fee-periods`,
@@ -318,6 +320,10 @@ export function TrackerSummaryShell({ profileId, profileTitle, variant, visualV2
         urls.cashAdjustments,
         TRACKER_STALE_WHILE_REFRESH_MS
       ),
+      ftpPrizes: readCachedJson<FtpPrizeSummaryRecord[]>(
+        urls.ftpPrizes,
+        TRACKER_STALE_WHILE_REFRESH_MS
+      ),
       eachWayExtraPlaces: readCachedJson<EachWayExtraPlaceSummaryRecord[]>(
         urls.eachWayExtraPlaces,
         TRACKER_STALE_WHILE_REFRESH_MS
@@ -339,6 +345,7 @@ export function TrackerSummaryShell({ profileId, profileTitle, variant, visualV2
       cachedData.freeBets &&
       cachedData.casinoOffers &&
       cachedData.cashAdjustments &&
+      (process.env.NEXT_PUBLIC_OPENFORGE_FTP_PRIZES_ENABLED !== "true" || cachedData.ftpPrizes) &&
       cachedData.eachWayExtraPlaces &&
       cachedData.balanceSnapshots &&
       cachedData.feePeriods
@@ -351,6 +358,7 @@ export function TrackerSummaryShell({ profileId, profileTitle, variant, visualV2
           freeBets: cachedData.freeBets,
           casinoOffers: cachedData.casinoOffers,
           cashAdjustments: cachedData.cashAdjustments,
+          ftpPrizes: cachedData.ftpPrizes ?? undefined,
           eachWayExtraPlaces: cachedData.eachWayExtraPlaces,
           balanceSnapshots: cachedData.balanceSnapshots,
         });
@@ -368,6 +376,7 @@ export function TrackerSummaryShell({ profileId, profileTitle, variant, visualV2
       freeBets: sources.freeBets,
       casinoOffers: sources.casinoOffers,
       cashAdjustments: sources.cashAdjustments,
+      ftpPrizes: sources.ftpPrizes,
       eachWayExtraPlaces: sources.eachWayExtraPlaces,
       balanceSnapshots: sources.balanceSnapshots,
     });

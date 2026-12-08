@@ -22,6 +22,7 @@ from openforge_api.config import settings
 from openforge_api.db import connect_read_only, postgres_runtime_enabled
 
 EXPORT_FORMAT_VERSION = "profile-portable-export-v2"
+FTP_EXPORT_FORMAT_VERSION = "profile-portable-export-v3"
 LEGACY_EXPORT_FORMAT_VERSION = "profile-portable-export-v1"
 XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 NULL_FIELDS_COLUMN = "null_fields_json"
@@ -506,6 +507,26 @@ SHEET_SPECS = (
         json_fields=frozenset(
             {"before_snapshot_json", "after_snapshot_json", "source_identity_json", "provenance_json"}
         ),
+        timestamp_fields=COMMON_TIMESTAMPS,
+        authority_role="immutable_financial_evidence",
+    ),
+    SheetSpec(
+        "FTP Prizes",
+        "ftp_prizes",
+        _fields("prize_id profile_id bookmaker game_round score prize_type amount award_date "
+                "credit_status credit_date account_id credit_evidence_type credit_reference "
+                "note revision created_at updated_at"),
+        ("prize_id",),
+        decimal_fields=frozenset({"amount"}),
+        timestamp_fields=COMMON_TIMESTAMPS,
+    ),
+    SheetSpec(
+        "FTP Prize Audit",
+        "ftp_prize_audit",
+        _fields("audit_id prize_id profile_id operation_id payload_hash operation reason "
+                "before_json after_json actor recorded_at schema_version"),
+        ("recorded_at", "audit_id"),
+        json_fields=frozenset({"before_json", "after_json"}),
         timestamp_fields=COMMON_TIMESTAMPS,
         authority_role="immutable_financial_evidence",
     ),
@@ -1106,9 +1127,10 @@ def _manifest_sheet(
     sheet_manifest_checksum: str,
     aggregate_checksum: str,
     payload_sheet_count: int,
+    format_version: str = EXPORT_FORMAT_VERSION,
 ) -> tuple[PortableSheet, str]:
     fields: list[tuple[str, str | None]] = [
-        ("export_format_version", EXPORT_FORMAT_VERSION),
+        ("export_format_version", format_version),
         ("export_timestamp_utc", exported_at),
         ("source_profile_id", str(profile["profile_id"])),
         ("source_profile_display_name", str(profile["display_name"])),
@@ -1169,6 +1191,8 @@ def build_profile_portable_export(
         opportunity_references = _load_opportunity_references(connection, profile_id)
         payload_sheets: list[PortableSheet] = []
         for spec in SHEET_SPECS:
+            if spec.name in {"FTP Prizes", "FTP Prize Audit"} and not settings.ftp_prizes_isolated_enabled:
+                continue
             rows = _select_rows(connection, spec, profile_id)
             columns, rows = _with_reference_columns(
                 spec=spec,
@@ -1225,6 +1249,7 @@ def build_profile_portable_export(
         sheet_manifest_checksum=sheet_manifest_checksum,
         aggregate_checksum=aggregate_checksum,
         payload_sheet_count=len(payload_sheets),
+        format_version=(FTP_EXPORT_FORMAT_VERSION if settings.ftp_prizes_isolated_enabled else EXPORT_FORMAT_VERSION),
     )
     sheet_manifest = PortableSheet(
         name="Sheet Manifest",
@@ -1242,7 +1267,7 @@ def build_profile_portable_export(
     return PortableExport(
         content=content,
         filename=filename,
-        format_version=EXPORT_FORMAT_VERSION,
+        format_version=(FTP_EXPORT_FORMAT_VERSION if settings.ftp_prizes_isolated_enabled else EXPORT_FORMAT_VERSION),
         logical_checksum=aggregate_checksum,
         manifest_checksum=manifest_checksum,
         sheet_manifest_checksum=sheet_manifest_checksum,

@@ -11,6 +11,7 @@ import type {
   EachWayExtraPlaceSummaryRecord,
   DatePreset,
   FreeBetSummaryRecord,
+  FtpPrizeSummaryRecord,
   SportsbookSummaryRecord,
   TrackerSummaryDataset,
 } from "./tracker-summary";
@@ -38,6 +39,7 @@ type ApiTrackerSummarySources = {
   free_bets: FreeBetSummaryRecord[];
   casino_offers: CasinoSummaryRecord[];
   cash_adjustments: CashAdjustmentSummaryRecord[];
+  ftp_prizes?: FtpPrizeSummaryRecord[];
   each_way_extra_places: EachWayExtraPlaceSummaryRecord[];
   balance_snapshots: BalanceSnapshotSummaryRecord[];
   fee_periods: FeePeriodApiRecord[];
@@ -80,6 +82,7 @@ function mapTrackerSummarySources(
     freeBets: response.free_bets,
     casinoOffers: response.casino_offers,
     cashAdjustments: response.cash_adjustments,
+    ftpPrizes: response.ftp_prizes,
     eachWayExtraPlaces: response.each_way_extra_places,
     balanceSnapshots: response.balance_snapshots,
     feePeriods: response.fee_periods,
@@ -91,6 +94,7 @@ function mapTrackerSummarySources(
   writeCachedJson(`${base}/free-bets`, sources.freeBets);
   writeCachedJson(`${base}/casino-offers`, sources.casinoOffers);
   writeCachedJson(`${base}/cash-adjustments`, sources.cashAdjustments);
+  if (sources.ftpPrizes) writeCachedJson(`${base}/ftp-prizes`, sources.ftpPrizes);
   writeCachedJson(`${base}/each-way-extra-places`, sources.eachWayExtraPlaces);
   writeCachedJson(`${base}/balance-snapshots`, sources.balanceSnapshots);
   writeCachedJson(`${base}/fee-periods`, sources.feePeriods);

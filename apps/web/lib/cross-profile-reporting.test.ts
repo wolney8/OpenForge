@@ -120,6 +120,31 @@ const inputs: ProfileReportingInput[] = fixture.profiles.map((profile) => ({
 }));
 
 describe("aggregateCrossProfileReporting", () => {
+  it("keeps verified promotional cash distinct and counts it once across Profiles", () => {
+    const source = inputs[0]!;
+    const weekly = source.summary.weeklyReports[0]!;
+    const summary = {
+      ...source.summary,
+      reportingModel: {
+        ...source.summary.reportingModel,
+        selectedRange: {
+          ...source.summary.reportingModel.selectedRange,
+          promotionalWins: 45,
+          realisedPnl: source.summary.reportingModel.selectedRange.grossBettingPnl + 45,
+          retainedProfit: source.summary.reportingModel.selectedRange.retainedProfit + 45,
+        },
+      },
+      weeklyReports: [{ ...weekly, promotionalWins: 45, totalPnl: weekly.totalPnl + 45,
+        retainedProfit: weekly.retainedProfit + 45 }],
+    };
+    const result = aggregateCrossProfileReporting([{ ...source, summary }, inputs[1]!]);
+    expect(result.totals.promotionalWins).toBe(45);
+    expect(result.totals.realisedPnl - result.totals.grossBettingPnl).toBe(45);
+    expect(result.weeklyReports.find(row => row.periodKey === weekly.periodKey)?.promotionalWins).toBe(45);
+    expect(result.weeklyReports.find(row => row.periodKey === weekly.periodKey)?.totalPnl).toBe(
+      aggregateCrossProfileReporting(inputs).weeklyReports.find(row => row.periodKey === weekly.periodKey)!.totalPnl + 45,
+    );
+  });
   it("keeps profile rows while summing contract-backed selected-range outputs", () => {
     const result = aggregateCrossProfileReporting(inputs);
 

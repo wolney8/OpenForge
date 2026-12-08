@@ -5,7 +5,7 @@ import binascii
 import json
 import re
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from io import BytesIO
 from pathlib import PurePath
@@ -25,12 +25,14 @@ from openforge_api.accounts import (
 from openforge_api.auth import require_request_session
 from openforge_api.cash_adjustments import CashAdjustmentPayload
 from openforge_api.casino_offers import CasinoOfferPayload
+from openforge_api.config import settings
 from openforge_api.db import connect, postgres_runtime_enabled
 from openforge_api.each_way_extra_places import EachWayExtraPlacePayload
 from openforge_api.financial_history import mutation_hash
 from openforge_api.free_bets import FreeBetPayload
 from openforge_api.profile_portable_export import (
     EXPORT_FORMAT_VERSION,
+    FTP_EXPORT_FORMAT_VERSION,
     LEGACY_EXPORT_FORMAT_VERSION,
     NULL_FIELDS_COLUMN,
     PORTABLE_PAYLOAD_SPECS,
@@ -145,6 +147,8 @@ PRIMARY_IDENTITIES: dict[str, tuple[str, str]] = {
     "Quick Actions": ("action_id", "quick_action"),
     "Opportunity Links": ("target_id", "opportunity_target"),
     "Financial History": ("history_id", "financial_history"),
+    "FTP Prizes": ("prize_id", "ftp_prize"),
+    "FTP Prize Audit": ("audit_id", "ftp_prize_audit"),
 }
 
 FOREIGN_ID_FIELDS: dict[tuple[str, str], str] = {
@@ -160,6 +164,8 @@ FOREIGN_ID_FIELDS: dict[tuple[str, str], str] = {
     ("Fee Withdrawals", "fee_revision_id"): "fee_revision",
     ("Fee Withdrawals", "cash_adjustment_id"): "cash_adjustment",
     ("Opportunity Links", "sportsbook_bet_id"): "sportsbook_bet",
+    ("FTP Prizes", "account_id"): "account",
+    ("FTP Prize Audit", "prize_id"): "ftp_prize",
 }
 
 ENTITY_IDENTITY_DOMAINS = {
@@ -198,6 +204,7 @@ FINANCIAL_SHEETS = {
     "Casino",
     "Extra Places",
     "Cash Adjustments",
+    "FTP Prizes",
     "Fee Periods",
     "Fee Revisions",
     "Fee Corrections",
@@ -386,12 +393,15 @@ def parse_profile_portable_export(content: bytes) -> ParsedPortableBackup:
     manifest_rows = _tabular_rows(sheets, "Manifest", ("field", "value", NULL_FIELDS_COLUMN))
     manifest_map = {row["field"]: row["value"] for row in manifest_rows}
     version = manifest_map.get("export_format_version")
-    if version not in {EXPORT_FORMAT_VERSION, LEGACY_EXPORT_FORMAT_VERSION}:
+    if version not in {EXPORT_FORMAT_VERSION, FTP_EXPORT_FORMAT_VERSION, LEGACY_EXPORT_FORMAT_VERSION}:
         raise PortableRestoreError("Unsupported portable export format version")
+    if version == FTP_EXPORT_FORMAT_VERSION and not settings.ftp_prizes_isolated_enabled:
+        raise PortableRestoreError("FTP prize restore is unavailable until its schema is activated")
     active_specs = tuple(
         spec for spec in PORTABLE_PAYLOAD_SPECS
-        if version != LEGACY_EXPORT_FORMAT_VERSION
-        or spec.name not in {"Account Audit", "Capability History"}
+        if (version != LEGACY_EXPORT_FORMAT_VERSION
+            or spec.name not in {"Account Audit", "Capability History"})
+        and (version == FTP_EXPORT_FORMAT_VERSION or spec.name not in {"FTP Prizes", "FTP Prize Audit"})
     )
     expected_sheet_names = {
         "Manifest",
@@ -461,7 +471,7 @@ def parse_profile_portable_export(content: bytes) -> ParsedPortableBackup:
         if _logical_checksum(spec.name, columns, rows) != declared["logical_checksum"]:
             raise PortableRestoreError(f"{spec.name} checksum validation failed")
         parsed[spec.name] = tuple(_restore_row(spec, row) for row in rows)
-    for name in ("Account Audit", "Capability History"):
+    for name in ("Account Audit", "Capability History", "FTP Prizes", "FTP Prize Audit"):
         parsed.setdefault(name, ())
 
     aggregate_payload = [
@@ -674,6 +684,30 @@ def _validate_domain_rows(parsed: ParsedPortableBackup) -> None:
         for row in parsed.sheets["Capability History"]
     }
     account_ids = {str(row["account_id"]) for row in parsed.sheets["Accounts"]}
+    prize_ids = {str(row["prize_id"]) for row in parsed.sheets["FTP Prizes"]}
+    for row in parsed.sheets["FTP Prizes"]:
+        try:
+            date.fromisoformat(str(row["award_date"]))
+            status = str(row["credit_status"])
+            prize_type = str(row["prize_type"])
+            amount = Decimal(str(row["amount"])) if row.get("amount") not in (None, "") else None
+            exponent = amount.as_tuple().exponent if amount is not None else 0
+            if amount is not None and (not amount.is_finite() or amount <= 0
+                or not isinstance(exponent, int) or exponent < -2):
+                raise ValueError("invalid prize amount")
+            if status == "credited":
+                date.fromisoformat(str(row["credit_date"]))
+                if (prize_type != "withdrawable_cash" or amount is None
+                    or str(row.get("account_id") or "") not in account_ids
+                    or str(row.get("credit_evidence_type") or "") not in {"statement", "external_transaction"}):
+                    raise ValueError("credited prize evidence is incomplete")
+            elif row.get("credit_date") or row.get("account_id") or row.get("credit_evidence_type"):
+                raise ValueError("uncredited prize carries credit evidence")
+        except (ValueError, TypeError, ArithmeticError) as error:
+            raise PortableRestoreError("FTP prize evidence is invalid") from error
+    for row in parsed.sheets["FTP Prize Audit"]:
+        if str(row.get("prize_id") or "") not in prize_ids:
+            raise PortableRestoreError("FTP prize audit identity is missing")
     for row in parsed.sheets["Capability History"]:
         if str(row["account_id"]) not in account_ids:
             raise PortableRestoreError("Capability history Account identity is missing")
@@ -1014,6 +1048,9 @@ def _new_runtime_id(domain: str) -> str:
         "quick_action": "quick-action",
         "opportunity_target": "opportunity-target",
         "financial_history": "financial-history",
+        "ftp_prize": "ftp-prize",
+        "ftp_prize_audit": "ftp-prize-audit",
+        "ftp_operation": "ftp-operation",
     }[domain]
     return f"{prefix}-{uuid4().hex}"
 
@@ -1042,6 +1079,14 @@ def _identity_maps(
             runtime_id = _new_runtime_id(domain)
             maps[domain][portable_id] = runtime_id
             records.append((domain, portable_id, runtime_id))
+    maps["ftp_operation"] = {}
+    for row in parsed.sheets["FTP Prize Audit"]:
+        operation_id = str(row.get("operation_id") or "")
+        if not operation_id or operation_id in maps["ftp_operation"]:
+            raise PortableRestoreError("FTP Prize Audit operation identity is missing or duplicated")
+        runtime_id = _new_runtime_id("ftp_operation")
+        maps["ftp_operation"][operation_id] = runtime_id
+        records.append(("ftp_operation", operation_id, runtime_id))
     return maps, records
 
 
@@ -1082,6 +1127,16 @@ def _resolved_rows(
                 if sheet_name != spec.name or not row.get(field):
                     continue
                 row[field] = identity_maps.get(domain, {}).get(str(row[field]), row[field])
+            if spec.name == "FTP Prize Audit":
+                row["operation_id"] = identity_maps["ftp_operation"][str(source["operation_id"])]
+                for json_field in ("before_json", "after_json"):
+                    if not row.get(json_field):
+                        continue
+                    value = json.loads(str(row[json_field]))
+                    for field, domain in (("profile_id", "profile"), ("prize_id", "ftp_prize"), ("account_id", "account")):
+                        if value.get(field):
+                            value[field] = identity_maps.get(domain, {}).get(str(value[field]), value[field])
+                    row[json_field] = _canonical_json(value)
             if spec.name == "Account Audit" and row.get("payload_json"):
                 def remap_audit_identity(value: Any) -> Any:
                     if isinstance(value, list):
@@ -1441,6 +1496,16 @@ def _normalized_projection(
             for (sheet_name, field), domain in FOREIGN_ID_FIELDS.items():
                 if sheet_name == spec.name and row.get(field):
                     row[field] = inverse.get(domain, {}).get(str(row[field]), row[field])
+            if spec.name == "FTP Prize Audit":
+                row["operation_id"] = inverse.get("ftp_operation", {}).get(str(row["operation_id"]), row["operation_id"])
+                for json_field in ("before_json", "after_json"):
+                    if not row.get(json_field):
+                        continue
+                    value = json.loads(str(row[json_field]))
+                    for field, domain in (("profile_id", "profile"), ("prize_id", "ftp_prize"), ("account_id", "account")):
+                        if value.get(field):
+                            value[field] = inverse.get(domain, {}).get(str(value[field]), value[field])
+                    row[json_field] = _canonical_json(value)
             if spec.name == "Sportsbook" and row.get("multi_lay_outcomes_json"):
                 from openforge_api.multi_lay_actual import remap_account
                 row["multi_lay_outcomes_json"] = remap_account(str(row["multi_lay_outcomes_json"]), inverse.get("account", {}), strict=False)
