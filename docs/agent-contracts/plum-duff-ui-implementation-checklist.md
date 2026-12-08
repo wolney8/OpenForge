@@ -1,5 +1,13 @@
 # Plum Duff UI Implementation Checklist
 
+## 8 December isolated FTP-PRIZE-001 correction and clawback — #72
+
+- [x] Reused the Profile prize workspace, labelled fields, existing `content-panel` and button variants, `FinancialValue`, period tables and combined bookmaker breakdown. No new style variant or financial control was introduced.
+- [x] Signed-in disposable browser exercised Pending → verified £45 credit → invalid correction with retained draft → factual £40 correction → verified later £40 clawback → reopen/history/Profile report. The three focused journeys passed 3/3; the two-period journey also checked combined Promotional wins alongside Total P&L.
+- [x] API regression covered Profile isolation, versioned idempotent retry, duplicate clawback rejection, no Account/Cash Adjustment write, fee exclusion, correction audit and portable v4 links. Focused API 10/10, reporting units 62/62, full web units 782/782, web typecheck/build and changed-web lint passed.
+- [x] Light desktop and dark 390px rendered report controls were asserted with no document horizontal overflow. Flag-OFF portable v2 export/restore remained covered in the API regression; the broader legacy browser suite was not rerun because no legacy UI path changed.
+- [ ] Normal-owner migration/activation and owner acceptance remain separate. Externally issued or locked report reconciliation and post-clawback factual correction are outside this first isolated tranche.
+
 ## 2 December saved-view response and return correction — #118
 
 - [x] Reproduced delayed Load replacing a newly opened combined cell draft and combined Workbench return losing unsaved column visibility against `fa2055f` in isolated authentication/storage.

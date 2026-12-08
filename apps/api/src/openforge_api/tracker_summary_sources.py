@@ -53,10 +53,11 @@ def _read_profile_snapshot(profile_id: str) -> dict[str, Any]:
         zip(keys, (reader(profile_id) for reader in readers), strict=True)
     )
     if settings.ftp_prizes_isolated_enabled:
-        from openforge_api.ftp_prizes import list_profile_prizes
+        from openforge_api.ftp_prizes import list_profile_prize_reversals, list_profile_prizes
 
         with connect() as connection:
             snapshot["ftp_prizes"] = list_profile_prizes(connection, profile_id)
+            snapshot["ftp_prize_reversals"] = list_profile_prize_reversals(connection, profile_id)
     profile = get_profile(profile_id)
     snapshot["current_cash_snapshot"] = (
         profile.current_cash_snapshot if profile is not None else ""

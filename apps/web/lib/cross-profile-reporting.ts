@@ -242,6 +242,7 @@ export function aggregateCrossProfileReporting(
         freeBetPnl: 0,
         casinoPnl: 0,
         eachWayExtraPlacePnl: 0,
+        promotionalWins: 0,
         totalPnl: 0,
         openRowCount: 0,
         sportsbookOpenRowCount: 0,
@@ -253,8 +254,9 @@ export function aggregateCrossProfileReporting(
       aggregate.freeBetPnl += row.freeBetPnl;
       aggregate.casinoPnl += row.casinoPnl;
       aggregate.eachWayExtraPlacePnl += row.eachWayExtraPlacePnl;
+      aggregate.promotionalWins = (aggregate.promotionalWins ?? 0) + (row.promotionalWins ?? 0);
       aggregate.totalPnl =
-        aggregate.sportsbookPnl + aggregate.freeBetPnl + aggregate.casinoPnl + aggregate.eachWayExtraPlacePnl;
+        aggregate.sportsbookPnl + aggregate.freeBetPnl + aggregate.casinoPnl + aggregate.eachWayExtraPlacePnl + aggregate.promotionalWins;
       aggregate.openRowCount += row.openRowCount;
       aggregate.sportsbookOpenRowCount += row.sportsbookOpenRowCount;
       aggregate.freeBetOpenRowCount += row.freeBetOpenRowCount;

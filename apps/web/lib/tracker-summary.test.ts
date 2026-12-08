@@ -983,3 +983,37 @@ it("counts a verified £45 no-stake cash prize once on credit date and not on wi
   expect(withdrawn.weeklyReports[0]?.withdrawals).toBe(-45);
   expect(withdrawn.weeklyReports[0]?.retainedProfit).toBe(0);
 });
+
+it("restates corrected prize evidence in the original period and records a later clawback separately", () => {
+  const source: TrackerSummaryDataset = {
+    accounts: [], sportsbookBets: [], freeBets: [], casinoOffers: [], eachWayExtraPlaces: [], cashAdjustments: [],
+    ftpPrizes: [{ prize_id: "FTP-001", profile_id: "PROFILE-001", bookmaker: "Bookmaker A",
+      game_round: "Fictional football quiz", prize_type: "withdrawable_cash", amount: "45.00",
+      award_date: "2026-11-20", credit_status: "pending", credit_date: null }],
+    ftpPrizeReversals: [],
+  };
+  const range = resolveDateRange({ preset: "All Dates", today: new Date("2026-12-09T12:00:00Z") });
+  expect(summarizeTrackerData(source, range).reportingModel.selectedRange.promotionalWins).toBe(0);
+  source.ftpPrizes![0] = { ...source.ftpPrizes![0]!, credit_status: "credited", credit_date: "2026-11-23" };
+  expect(summarizeTrackerData(source, range).reportingModel.selectedRange.promotionalWins).toBe(45);
+  source.ftpPrizes![0] = { ...source.ftpPrizes![0]!, amount: "40.00" };
+  const corrected = summarizeTrackerData(source, range);
+  expect(corrected.reportingModel.selectedRange.promotionalWins).toBe(40);
+  expect(corrected.weeklyReports.find(row => row.periodKey.includes("2026-11-23"))?.promotionalWins).toBe(40);
+  source.ftpPrizes![0] = { ...source.ftpPrizes![0]!, credit_date: "2026-12-01" };
+  const moved = summarizeTrackerData(source, range);
+  expect(moved.monthlyReports.find(row => row.periodKey === "2026-11")?.promotionalWins ?? 0).toBe(0);
+  expect(moved.monthlyReports.find(row => row.periodKey === "2026-12")?.promotionalWins).toBe(40);
+  source.ftpPrizes![0] = { ...source.ftpPrizes![0]!, credit_date: "2026-11-23" };
+  source.ftpPrizeReversals!.push({ reversal_id: "REV-001", prize_id: "FTP-001", profile_id: "PROFILE-001",
+    bookmaker: "Bookmaker A", game_round: "Fictional football quiz", amount: "40.00", reversal_date: "2026-12-08" });
+  const reversed = summarizeTrackerData(source, range);
+  expect(reversed.reportingModel.selectedRange.promotionalWins).toBe(0);
+  expect(reversed.reportingModel.selectedRange.grossBettingPnl).toBe(0);
+  expect(reversed.weeklyReports.map(row => row.promotionalWins).sort((a, b) => a! - b!)).toEqual([-40, 40]);
+  expect(reversed.monthlyReports.map(row => row.promotionalWins).sort((a, b) => a! - b!)).toEqual([-40, 40]);
+  expect(reversed.yearlyReports[0]?.promotionalWins).toBe(0);
+  expect(reversed.bookmakerBreakdown[0]?.promotionalWins).toBe(0);
+  expect(buildFormalReportRecords(source).filter(row => row.component === "promotionalWins")
+    .map(row => row.value).sort((a, b) => a - b)).toEqual([-40, 40]);
+});

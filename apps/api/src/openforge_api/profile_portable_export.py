@@ -23,6 +23,7 @@ from openforge_api.db import connect_read_only, postgres_runtime_enabled
 
 EXPORT_FORMAT_VERSION = "profile-portable-export-v2"
 FTP_EXPORT_FORMAT_VERSION = "profile-portable-export-v3"
+FTP_REVERSAL_EXPORT_FORMAT_VERSION = "profile-portable-export-v4"
 LEGACY_EXPORT_FORMAT_VERSION = "profile-portable-export-v1"
 XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 NULL_FIELDS_COLUMN = "null_fields_json"
@@ -527,6 +528,18 @@ SHEET_SPECS = (
                 "before_json after_json actor recorded_at schema_version"),
         ("recorded_at", "audit_id"),
         json_fields=frozenset({"before_json", "after_json"}),
+        timestamp_fields=COMMON_TIMESTAMPS,
+        authority_role="immutable_financial_evidence",
+    ),
+    SheetSpec(
+        "FTP Prize Reversals",
+        "ftp_prize_reversals",
+        _fields(
+            "reversal_id prize_id profile_id operation_id payload_hash amount reversal_date "
+            "account_id evidence_type evidence_reference reason actor recorded_at schema_version"
+        ),
+        ("reversal_date", "reversal_id"),
+        decimal_fields=frozenset({"amount"}),
         timestamp_fields=COMMON_TIMESTAMPS,
         authority_role="immutable_financial_evidence",
     ),
@@ -1191,7 +1204,10 @@ def build_profile_portable_export(
         opportunity_references = _load_opportunity_references(connection, profile_id)
         payload_sheets: list[PortableSheet] = []
         for spec in SHEET_SPECS:
-            if spec.name in {"FTP Prizes", "FTP Prize Audit"} and not settings.ftp_prizes_isolated_enabled:
+            if (
+                spec.name in {"FTP Prizes", "FTP Prize Audit", "FTP Prize Reversals"}
+                and not settings.ftp_prizes_isolated_enabled
+            ):
                 continue
             rows = _select_rows(connection, spec, profile_id)
             columns, rows = _with_reference_columns(
@@ -1249,7 +1265,10 @@ def build_profile_portable_export(
         sheet_manifest_checksum=sheet_manifest_checksum,
         aggregate_checksum=aggregate_checksum,
         payload_sheet_count=len(payload_sheets),
-        format_version=(FTP_EXPORT_FORMAT_VERSION if settings.ftp_prizes_isolated_enabled else EXPORT_FORMAT_VERSION),
+        format_version=(
+            FTP_REVERSAL_EXPORT_FORMAT_VERSION
+            if settings.ftp_prizes_isolated_enabled else EXPORT_FORMAT_VERSION
+        ),
     )
     sheet_manifest = PortableSheet(
         name="Sheet Manifest",
@@ -1267,7 +1286,10 @@ def build_profile_portable_export(
     return PortableExport(
         content=content,
         filename=filename,
-        format_version=(FTP_EXPORT_FORMAT_VERSION if settings.ftp_prizes_isolated_enabled else EXPORT_FORMAT_VERSION),
+        format_version=(
+            FTP_REVERSAL_EXPORT_FORMAT_VERSION
+            if settings.ftp_prizes_isolated_enabled else EXPORT_FORMAT_VERSION
+        ),
         logical_checksum=aggregate_checksum,
         manifest_checksum=manifest_checksum,
         sheet_manifest_checksum=sheet_manifest_checksum,

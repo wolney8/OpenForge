@@ -17,6 +17,8 @@ type Prize = {
 };
 type Account = { account_id: string; account: string; type: string };
 type Audit = { audit_id: string; operation: string; reason: string; actor: string; recorded_at: string };
+type Reversal = { reversal_id: string; prize_id: string; amount: string; reversal_date: string;
+  evidence_type: string; evidence_reference: string; reason: string; actor: string; recorded_at: string };
 type Draft = { bookmaker: string; game_round: string; score: string; prize_type: PrizeType;
   amount: string; award_date: string; credit_status: "pending" | "unverified"; note: string };
 const blank = (): Draft => ({ bookmaker: "", game_round: "", score: "", prize_type: "withdrawable_cash",
@@ -52,6 +54,13 @@ export function FtpPrizeWorkspace({ initialRecordId, profileId, profileName }: {
   const [reference, setReference] = useState("");
   const [checked, setChecked] = useState(false);
   const [history, setHistory] = useState<Audit[]>([]);
+  const [reversals, setReversals] = useState<Reversal[]>([]);
+  const [creditedCorrection, setCreditedCorrection] = useState<{key: string; amount: string; creditDate: string; prizeType: PrizeType} | null>(null);
+  const [clawbackDate, setClawbackDate] = useState("");
+  const [clawbackReference, setClawbackReference] = useState("");
+  const [clawbackReason, setClawbackReason] = useState("");
+  const [clawbackEvidenceType, setClawbackEvidenceType] = useState<"statement" | "external_transaction">("statement");
+  const [clawbackChecked, setClawbackChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -60,6 +69,13 @@ export function FtpPrizeWorkspace({ initialRecordId, profileId, profileName }: {
   const retryOperation = useRef<{ key: string; id: string } | null>(null);
   const selected = prizes.find(prize => prize.prize_id === selectedId);
   const correctionKey = selected ? `${selected.prize_id}:${selected.revision}` : "";
+  const creditedDraft = creditedCorrection?.key === correctionKey ? creditedCorrection : {
+    key: correctionKey, amount: selected?.amount ?? "", creditDate: selected?.credit_date ?? "",
+    prizeType: selected?.prize_type ?? "withdrawable_cash" as PrizeType,
+  };
+  const updateCreditedDraft = (changes: Partial<typeof creditedDraft>) =>
+    setCreditedCorrection({ ...creditedDraft, ...changes });
+  const selectedReversal = reversals.find(item => item.prize_id === selectedId);
   const correctionDraft = correctionState?.key === correctionKey ? correctionState.draft
     : selected ? correctionFrom(selected) : blank();
   const setCorrectionDraft = (next: Draft) => setCorrectionState({ key: correctionKey, draft: next });
@@ -78,8 +94,11 @@ export function FtpPrizeWorkspace({ initialRecordId, profileId, profileName }: {
   useEffect(() => { void Promise.resolve().then(load).catch(cause => setError(String(cause))); }, [load]);
   useEffect(() => {
     if (!selectedId) return;
-    void fetch(`${base}/${encodeURIComponent(selectedId)}/history`, { cache: "no-store", credentials: "include" })
-      .then(readResponse<Audit[]>).then(setHistory).catch(cause => setError(String(cause)));
+    void Promise.all([
+      fetch(`${base}/${encodeURIComponent(selectedId)}/history`, { cache: "no-store", credentials: "include" }).then(readResponse<Audit[]>),
+      fetch(`${base}/${encodeURIComponent(selectedId)}/reversals`, { cache: "no-store", credentials: "include" }).then(readResponse<Reversal[]>),
+    ]).then(([audit, clawbacks]) => { setHistory(audit); setReversals(clawbacks); })
+      .catch(cause => setError(String(cause)));
   }, [base, selectedId, prizes]);
 
   async function mutate(path: string, payload: object, success: string) {
@@ -135,6 +154,42 @@ export function FtpPrizeWorkspace({ initialRecordId, profileId, profileName }: {
     }, retract ? "Prize evidence retracted with its audit trail retained." : "Prize evidence corrected; previous version remains in audit history.");
   }
 
+  async function correctCredited(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selected) return;
+    const saved = await mutate(`/${encodeURIComponent(selected.prize_id)}/correct-credited`, {
+      expected_revision: selected.revision, reason: correctionReason,
+      amount: creditedDraft.amount, credit_date: creditedDraft.creditDate,
+      prize_type: creditedDraft.prizeType,
+    }, "Original credited evidence corrected; its prior values remain in audit history.");
+    if (saved) setCorrectionReason("");
+  }
+
+  async function reverse(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selected || !selected.account_id || !selected.amount) return;
+    const path = `/${encodeURIComponent(selected.prize_id)}/reverse-credit`;
+    const payload = { expected_revision: selected.revision, amount: selected.amount,
+      reversal_date: clawbackDate, account_id: selected.account_id,
+      evidence_type: clawbackEvidenceType, evidence_reference: clawbackReference,
+      reason: clawbackReason, checked_external_evidence: clawbackChecked };
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const key = JSON.stringify([path, payload]);
+      if (retryOperation.current?.key !== key) retryOperation.current = { key, id: crypto.randomUUID() };
+      const result = await readResponse<Reversal>(await fetch(base + path, {
+        method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...payload, operation_id: retryOperation.current.id }),
+      }));
+      retryOperation.current = null;
+      setReversals([result]);
+      setMessage("Verified clawback recorded in its reversal period. Original credit remains in history.");
+      invalidateCachedJson(`${apiBaseUrl}/profiles/${profileId}/tracker-summary-sources`);
+      void load().catch(cause => setError(`Saved, but the list could not refresh: ${String(cause)}`));
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not record clawback."); }
+    finally { setBusy(false); }
+  }
+
   return <>
     <DesignPageHead><div><span className="eyebrow">{profileName} · Offer activity</span><h1>Free-to-play prizes</h1>
       <p>Record no-stake awards. Only verified withdrawable cash enters Promotional wins on its actual credit date.</p></div></DesignPageHead>
@@ -176,6 +231,7 @@ export function FtpPrizeWorkspace({ initialRecordId, profileId, profileName }: {
         {selected.score ? <div><dt>Score</dt><dd>{selected.score}</dd></div> : null}
         <div><dt>Recorded amount</dt><dd>{selected.amount ? <FinancialValue animate={false} value={selected.amount} /> : "Unavailable"}</dd></div>
         <div><dt>Actual credit date</dt><dd>{selected.credit_date || "Not recorded"}</dd></div>
+        {selectedReversal ? <div><dt>Verified clawback</dt><dd><FinancialValue animate={false} value={`-${selectedReversal.amount}`} /> · {selectedReversal.reversal_date}</dd></div> : null}
         <div><dt>Account reconciliation</dt><dd>Separate Account balance review</dd></div></dl>
       {selected.prize_type === "withdrawable_cash" && selected.credit_status !== "credited" && selected.credit_status !== "retracted" ?
         <form className="stack" onSubmit={confirm}><h3>Confirm actual bookmaker cash credit</h3>
@@ -209,10 +265,31 @@ export function FtpPrizeWorkspace({ initialRecordId, profileId, profileName }: {
           <div className="button-row"><button className="button button-primary" disabled={busy} type="submit" value="correct">Save correction</button>
             <button className="button button-secondary" disabled={busy} type="submit" value="retract">Retract with reason</button></div>
         </form></details> : null}
-      {selected.credit_status === "credited" ? <p className="field-hint">Credited-prize corrections await the approved historical reporting rule. The original audit remains available.</p> : null}
+      {selected.credit_status === "credited" && !selectedReversal ? <details><summary>Correct original credited evidence</summary>
+        <form className="stack" onSubmit={correctCredited}>
+          <p>Use this only when the original amount, credit date or classification was entered incorrectly. Current reports will restate the original period.</p>
+          <label>Prize type<select value={creditedDraft.prizeType} onChange={event => updateCreditedDraft({ prizeType: event.target.value as PrizeType })}>
+            {Object.entries(typeLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+          <label>Corrected amount<input required inputMode="decimal" value={creditedDraft.amount} onChange={event => updateCreditedDraft({ amount: event.target.value })} /></label>
+          <label>Corrected actual credit date<input required type="date" value={creditedDraft.creditDate} onChange={event => updateCreditedDraft({ creditDate: event.target.value })} /></label>
+          <label>Reason for correction<input required minLength={3} value={correctionReason} onChange={event => setCorrectionReason(event.target.value)} /></label>
+          <button className="button button-primary" disabled={busy} type="submit">Save factual correction</button>
+        </form></details> : null}
+      {selected.credit_status === "credited" && !selectedReversal ? <details><summary>Record actual later clawback</summary>
+        <form className="stack" onSubmit={reverse}>
+          <p>Only use this after checking an actual external reversal. A revocation notice alone is not evidence of money taken back.</p>
+          <p>Full credited amount: <FinancialValue animate={false} value={selected.amount ?? "0"} /> · Account remains unchanged here.</p>
+          <label>Verified reversal date<input required type="date" value={clawbackDate} onChange={event => setClawbackDate(event.target.value)} /></label>
+          <label>Evidence checked<select value={clawbackEvidenceType} onChange={event => setClawbackEvidenceType(event.target.value as typeof clawbackEvidenceType)}>
+            <option value="statement">Statement</option><option value="external_transaction">External transaction</option></select></label>
+          <label>External reference<input required value={clawbackReference} onChange={event => setClawbackReference(event.target.value)} /></label>
+          <label>Reason<input required minLength={3} value={clawbackReason} onChange={event => setClawbackReason(event.target.value)} /></label>
+          <label><input required type="checkbox" checked={clawbackChecked} onChange={event => setClawbackChecked(event.target.checked)} /> I checked the actual external clawback</label>
+          <button className="button button-secondary" disabled={busy} type="submit">Record verified clawback</button>
+        </form></details> : null}
       <details><summary>History and audit</summary><ul>{history.map(item => <li key={item.audit_id}>
         {item.operation} · {new Date(item.recorded_at).toLocaleString("en-GB")} · {item.actor}{item.reason ? ` · ${item.reason}` : ""}
-      </li>)}</ul></details>
+      </li>)}{selectedReversal ? <li key={selectedReversal.reversal_id}>Verified clawback · {new Date(selectedReversal.recorded_at).toLocaleString("en-GB")} · {selectedReversal.actor} · {selectedReversal.reason}</li> : null}</ul></details>
     </section> : null}
   </>;
 }

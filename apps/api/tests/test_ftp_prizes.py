@@ -45,6 +45,7 @@ def prepare(tmp_path):
         "installed": True,
         "prizes": 0,
         "audit": 0,
+        "reversals": 0,
     }
     with sqlite3.connect(settings.database_path) as connection:
         assert connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
@@ -192,6 +193,122 @@ def test_cash_prize_credit_is_once_profile_owned_and_audited(tmp_path):
     assert prize_id not in fee.included_record_ids
 
 
+def test_credited_fact_correction_and_later_verified_clawback_are_distinct(tmp_path):
+    client, account_id = prepare(tmp_path)
+    base = "/profiles/profile-demo-001/ftp-prizes"
+    created = client.post(base, json=prize_payload()).json()
+    prize_id = created["prize_id"]
+    assert (client.get("/profiles/profile-demo-001/tracker-summary-sources")
+            .json()["ftp_prizes"][0]["credit_status"]) == "pending"
+    credit = client.post(f"{base}/{prize_id}/confirm-credit", json={
+        "operation_id": str(uuid4()), "expected_revision": 1, "account_id": account_id,
+        "credit_date": "2026-11-23", "credit_evidence_type": "statement",
+        "credit_reference": "SYNTHETIC-CREDIT-001", "checked_external_evidence": True,
+    })
+    assert credit.status_code == 200, credit.text
+    correction = {"operation_id": str(uuid4()), "expected_revision": 2,
+        "reason": "Original fictional statement showed 40, not 45",
+        "amount": "40.00", "credit_date": "2026-11-23", "prize_type": "withdrawable_cash"}
+    changed = client.post(f"{base}/{prize_id}/correct-credited", json=correction)
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["amount"] == "40.00"
+    retry = client.post(f"{base}/{prize_id}/correct-credited", json=correction)
+    assert retry.json()["revision"] == 3
+    reversal = {"operation_id": str(uuid4()), "expected_revision": 3,
+        "amount": "40.00", "reversal_date": "2026-12-08", "account_id": account_id,
+        "evidence_type": "statement", "evidence_reference": "SYNTHETIC-REVERSAL-001",
+        "reason": "Bookmaker clawed back the credited prize", "checked_external_evidence": True}
+    assert client.post(f"{base}/{prize_id}/reverse-credit", json={**reversal,
+        "checked_external_evidence": False}).status_code == 422
+    reversed_response = client.post(f"{base}/{prize_id}/reverse-credit", json=reversal)
+    assert reversed_response.status_code == 201, reversed_response.text
+    assert reversed_response.json()["amount"] == "40.00"
+    retry = client.post(f"{base}/{prize_id}/reverse-credit", json=reversal)
+    assert retry.json()["reversal_id"] == reversed_response.json()["reversal_id"]
+    assert client.post(f"{base}/{prize_id}/reverse-credit", json={**reversal,
+        "operation_id": str(uuid4())}).status_code == 409
+    snapshot = client.get("/profiles/profile-demo-001/tracker-summary-sources").json()
+    assert snapshot["ftp_prizes"][0]["amount"] == "40.00"
+    assert snapshot["ftp_prize_reversals"][0]["reversal_date"] == "2026-12-08"
+    foreign = client.get(f"/profiles/profile-demo-002/ftp-prizes/{prize_id}/reversals")
+    assert foreign.status_code == 404
+    history = client.get(f"{base}/{prize_id}/history").json()
+    assert [item["operation"] for item in history] == ["record", "confirm_credit", "correct"]
+    assert __import__("json").loads(history[-1]["before_json"])["amount"] == "45.00"
+    with connect() as connection:
+        assert connection.execute("SELECT COUNT(*) FROM cash_adjustments").fetchone()[0] == 0
+        balance = connection.execute(
+            "SELECT current_balance FROM accounts WHERE account_id=?", (account_id,)
+        ).fetchone()[0]
+        assert balance in (None, "")
+    for start, end in ((date(2026, 11, 1), date(2026, 11, 30)),
+                       (date(2026, 12, 1), date(2026, 12, 31))):
+        fee = build_monthly_settled_fee_base("profile-demo-001", period_start=start, period_end=end)
+        assert fee.eligible_period_profit == 0
+        assert prize_id not in fee.included_record_ids
+
+
+def test_offline_reversal_upgrade_preserves_existing_prize_evidence(tmp_path):
+    from openforge_api.ftp_prize_migration import (
+        BASE_SCHEMA,
+        apply_reversal_to_disposable_database,
+    )
+
+    configure_temp_database(tmp_path)
+    with connect() as connection:
+        connection.commit()
+    with sqlite3.connect(settings.database_path) as connection:
+        connection.executescript(BASE_SCHEMA)
+        connection.execute(
+            "INSERT INTO ftp_prizes (prize_id,profile_id,bookmaker,game_round,score,prize_type,"
+            "amount,award_date,credit_status,note,created_at,updated_at) VALUES "
+            "('PRIZE-OLD','profile-demo-001','Bookmaker A','Synthetic round','',"
+            "'withdrawable_cash',"
+            "'45.00','2026-11-20','pending','','2026-11-20T12:00:00Z','2026-11-20T12:00:00Z')"
+        )
+        connection.commit()
+    result = apply_reversal_to_disposable_database(settings.database_path)
+    assert result == {"installed": True, "prizes": 1, "audit": 0, "reversals": 0}
+    with sqlite3.connect(settings.database_path) as connection:
+        amount = connection.execute(
+            "SELECT amount FROM ftp_prizes WHERE prize_id='PRIZE-OLD'"
+        ).fetchone()[0]
+        assert amount == "45.00"
+        assert connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_credited_date_and_classification_correction_remove_old_credit_evidence(tmp_path):
+    client, account_id = prepare(tmp_path)
+    base = "/profiles/profile-demo-001/ftp-prizes"
+    prize_id = client.post(base, json=prize_payload()).json()["prize_id"]
+    credited = client.post(f"{base}/{prize_id}/confirm-credit", json={
+        "operation_id": str(uuid4()), "expected_revision": 1, "account_id": account_id,
+        "credit_date": "2026-11-23", "credit_evidence_type": "statement",
+        "checked_external_evidence": True,
+    })
+    assert credited.status_code == 200, credited.text
+    changed_date = client.post(f"{base}/{prize_id}/correct-credited", json={
+        "operation_id": str(uuid4()), "expected_revision": 2,
+        "reason": "Statement line was credited the following day",
+        "prize_type": "withdrawable_cash",
+        "amount": "45.00", "credit_date": "2026-11-24",
+    })
+    assert changed_date.status_code == 200, changed_date.text
+    assert changed_date.json()["credit_date"] == "2026-11-24"
+    changed_type = client.post(f"{base}/{prize_id}/correct-credited", json={
+        "operation_id": str(uuid4()), "expected_revision": 3,
+        "reason": "Statement actually described a restricted bonus",
+        "prize_type": "restricted_bonus",
+        "amount": "45.00", "credit_date": "2026-11-24",
+    })
+    assert changed_type.status_code == 200, changed_type.text
+    assert changed_type.json()["credit_status"] == "unverified"
+    assert changed_type.json()["credit_date"] is None
+    assert changed_type.json()["account_id"] is None
+    assert client.get(f"{base}/{prize_id}/reversals").json() == []
+
+
 @pytest.mark.parametrize(
     "prize_type", ["withdrawable_cash", "free_bet_token", "restricted_bonus", "unknown"]
 )
@@ -306,8 +423,33 @@ def test_portable_round_trip_preserves_prize_credit_and_audit_links(tmp_path):
                 "2026-12-03T12:00:00Z",
             ),
         )
+        connection.execute(
+            "UPDATE ftp_prizes SET amount='40.00',revision=3,updated_at='2026-12-04T12:00:00Z' "
+            "WHERE prize_id='FTP-001'"
+        )
+        corrected = dict(connection.execute(
+            "SELECT * FROM ftp_prizes WHERE prize_id='FTP-001'"
+        ).fetchone())
+        connection.execute(
+            "INSERT INTO ftp_prize_audit (audit_id,prize_id,profile_id,operation_id,payload_hash,"
+            "operation,reason,before_json,after_json,actor,recorded_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            ("FTP-AUDIT-002", "FTP-001", "profile-portable-test", "FTP-OP-002",
+             "synthetic-correction-hash", "correct", "Original statement showed forty",
+             __import__("json").dumps(row), __import__("json").dumps(corrected),
+             "owner@example.invalid", "2026-12-04T12:00:00Z"),
+        )
+        connection.execute(
+            "INSERT INTO ftp_prize_reversals (reversal_id,prize_id,profile_id,operation_id,"
+            "payload_hash,amount,reversal_date,account_id,evidence_type,evidence_reference,"
+            "reason,actor,recorded_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            ("FTP-REV-001", "FTP-001", "profile-portable-test", "FTP-OP-REV-001",
+             "synthetic-reversal-hash", "40.00", "2026-12-08", "ACCOUNT-A", "statement",
+             "SYNTHETIC-REV-001", "Synthetic later clawback", "owner@example.invalid",
+             "2026-12-08T12:00:00Z"),
+        )
     export = build_profile_portable_export("profile-portable-test")
-    assert export.format_version == "profile-portable-export-v3"
+    assert export.format_version == "profile-portable-export-v4"
     analysis = analyse_portable_restore(
         payload=portable_payload(export.content, profile_code="FTP-RESTORED-001"),
         owner_email="owner@example.invalid",
@@ -326,15 +468,24 @@ def test_portable_round_trip_preserves_prize_credit_and_audit_links(tmp_path):
                 "SELECT * FROM ftp_prizes WHERE profile_id=?", (restored["target_profile_id"],)
             ).fetchone()
         )
-        audit = dict(
-            connection.execute(
-                "SELECT * FROM ftp_prize_audit WHERE profile_id=?", (restored["target_profile_id"],)
-            ).fetchone()
-        )
-    assert prize["amount"] == "45.00" and prize["credit_date"] == "2026-12-03"
+        audits = [dict(item) for item in connection.execute(
+            "SELECT * FROM ftp_prize_audit WHERE profile_id=? ORDER BY recorded_at",
+            (restored["target_profile_id"],),
+        ).fetchall()]
+        reversal = dict(connection.execute(
+            "SELECT * FROM ftp_prize_reversals WHERE profile_id=?",
+            (restored["target_profile_id"],),
+        ).fetchone())
+    assert prize["amount"] == "40.00" and prize["credit_date"] == "2026-12-03"
     assert prize["account_id"] != "ACCOUNT-A"
-    assert audit["prize_id"] == prize["prize_id"]
-    assert __import__("json").loads(audit["after_json"])["account_id"] == prize["account_id"]
+    assert len(audits) == 2
+    assert all(audit["prize_id"] == prize["prize_id"] for audit in audits)
+    assert __import__("json").loads(audits[0]["after_json"])["account_id"] == prize["account_id"]
+    assert __import__("json").loads(audits[1]["before_json"])["amount"] == "45.00"
+    assert __import__("json").loads(audits[1]["after_json"])["amount"] == "40.00"
+    assert reversal["prize_id"] == prize["prize_id"]
+    assert reversal["account_id"] == prize["account_id"]
+    assert reversal["amount"] == "40.00" and reversal["reversal_date"] == "2026-12-08"
 
     # A pre-feature backup has no prize history; restore stays compatible and
     # absence must not be interpreted as evidence that no award ever existed.

@@ -618,6 +618,7 @@ export function CrossProfileAnalytics({
             casinoOffers: result.sources.casinoOffers,
             cashAdjustments: result.sources.cashAdjustments,
             ftpPrizes: result.sources.ftpPrizes,
+            ftpPrizeReversals: result.sources.ftpPrizeReversals,
             eachWayExtraPlaces: result.sources.eachWayExtraPlaces,
             balanceSnapshots: result.sources.balanceSnapshots,
           });
@@ -1813,6 +1814,7 @@ export function CrossProfileAnalytics({
                   <thead>
                     <tr>
                       <th>Bookmaker</th>
+                      <th>Promotional wins</th>
                       <th>Total</th>
                       <th>Open</th>
                     </tr>
@@ -1820,12 +1822,13 @@ export function CrossProfileAnalytics({
                   <tbody>
                     {combined.bookmakerBreakdown.length === 0 ? (
                       <tr>
-                        <td colSpan={3}>No bookmaker rows are in the shared range.</td>
+                        <td colSpan={4}>No bookmaker rows are in the shared range.</td>
                       </tr>
                     ) : (
                       visibleBookmakerRows.map((row) => (
                         <FinancialValueReplayRow key={row.bookmaker}>
                           <td>{row.bookmaker}</td>
+                          <td><FinancialValue value={row.promotionalWins ?? 0} /></td>
                           <td><FinancialValue value={row.totalPnl} /></td>
                           <td>{row.openRowCount}</td>
                         </FinancialValueReplayRow>

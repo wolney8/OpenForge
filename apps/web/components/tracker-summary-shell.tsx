@@ -48,6 +48,7 @@ import {
   type EachWayExtraPlaceSummaryRecord,
   type FreeBetSummaryRecord,
   type FtpPrizeSummaryRecord,
+  type FtpPrizeReversalSummaryRecord,
   type DatePreset,
   type SportsbookSummaryRecord,
   type TrackerSummaryDataset,
@@ -146,6 +147,7 @@ function renderReportTable({
     freeBetPnl: number;
     casinoPnl: number;
     eachWayExtraPlacePnl: number;
+    promotionalWins?: number;
     totalPnl: number;
     withdrawals: number;
     costs: number;
@@ -166,6 +168,7 @@ function renderReportTable({
               <th className="align-end" scope="col">Free Bets</th>
               <th className="align-end" scope="col">Casino</th>
               <th className="align-end" scope="col">Extra Place</th>
+              <th className="align-end" scope="col">Promotional wins</th>
               <th className="align-end" scope="col">Total P&amp;L</th>
               <th className="align-end" scope="col">Withdrawals</th>
               <th className="align-end" scope="col">Costs</th>
@@ -175,7 +178,7 @@ function renderReportTable({
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={9}>No rows currently resolve into this report period.</td>
+                <td colSpan={10}>No rows currently resolve into this report period.</td>
               </tr>
             ) : (
               rows.slice(0, 12).map((row) => (
@@ -185,6 +188,7 @@ function renderReportTable({
                   <td className="align-end"><FinancialValue value={row.freeBetPnl} /></td>
                   <td className="align-end"><FinancialValue value={row.casinoPnl} /></td>
                   <td className="align-end"><FinancialValue value={row.eachWayExtraPlacePnl} /></td>
+                  <td className="align-end"><FinancialValue value={row.promotionalWins ?? 0} /></td>
                   <td className="align-end"><FinancialValue value={row.totalPnl} /></td>
                   <td className="align-end"><FinancialValue value={row.withdrawals} /></td>
                   <td className="align-end"><FinancialValue value={row.costs} /></td>
@@ -324,6 +328,10 @@ export function TrackerSummaryShell({ profileId, profileTitle, variant, visualV2
         urls.ftpPrizes,
         TRACKER_STALE_WHILE_REFRESH_MS
       ),
+      ftpPrizeReversals: readCachedJson<FtpPrizeReversalSummaryRecord[]>(
+        `${apiBaseUrl}/profiles/${profileId}/ftp-prize-reversals`,
+        TRACKER_STALE_WHILE_REFRESH_MS
+      ),
       eachWayExtraPlaces: readCachedJson<EachWayExtraPlaceSummaryRecord[]>(
         urls.eachWayExtraPlaces,
         TRACKER_STALE_WHILE_REFRESH_MS
@@ -345,7 +353,7 @@ export function TrackerSummaryShell({ profileId, profileTitle, variant, visualV2
       cachedData.freeBets &&
       cachedData.casinoOffers &&
       cachedData.cashAdjustments &&
-      (process.env.NEXT_PUBLIC_OPENFORGE_FTP_PRIZES_ENABLED !== "true" || cachedData.ftpPrizes) &&
+      (process.env.NEXT_PUBLIC_OPENFORGE_FTP_PRIZES_ENABLED !== "true" || (cachedData.ftpPrizes && cachedData.ftpPrizeReversals)) &&
       cachedData.eachWayExtraPlaces &&
       cachedData.balanceSnapshots &&
       cachedData.feePeriods
@@ -359,6 +367,7 @@ export function TrackerSummaryShell({ profileId, profileTitle, variant, visualV2
           casinoOffers: cachedData.casinoOffers,
           cashAdjustments: cachedData.cashAdjustments,
           ftpPrizes: cachedData.ftpPrizes ?? undefined,
+          ftpPrizeReversals: cachedData.ftpPrizeReversals ?? undefined,
           eachWayExtraPlaces: cachedData.eachWayExtraPlaces,
           balanceSnapshots: cachedData.balanceSnapshots,
         });
@@ -377,6 +386,7 @@ export function TrackerSummaryShell({ profileId, profileTitle, variant, visualV2
       casinoOffers: sources.casinoOffers,
       cashAdjustments: sources.cashAdjustments,
       ftpPrizes: sources.ftpPrizes,
+      ftpPrizeReversals: sources.ftpPrizeReversals,
       eachWayExtraPlaces: sources.eachWayExtraPlaces,
       balanceSnapshots: sources.balanceSnapshots,
     });
@@ -927,13 +937,14 @@ export function TrackerSummaryShell({ profileId, profileTitle, variant, visualV2
                 "Free Bet P&L",
                 "Casino P&L",
                 "Extra Place P&L",
+                "Promotional wins",
                 "Total P&L",
                 "Open rows",
               ],
               rows:
                 summary.bookmakerBreakdown.length === 0 ? (
                   <tr>
-                    <td colSpan={7}>No bookmaker breakdown rows are available for the current range.</td>
+                    <td colSpan={8}>No bookmaker breakdown rows are available for the current range.</td>
                   </tr>
                 ) : (
                   summary.bookmakerBreakdown.map((row) => (
@@ -943,6 +954,7 @@ export function TrackerSummaryShell({ profileId, profileTitle, variant, visualV2
                       <td className="align-end"><FinancialReadValue state={selectedRangeReadState} subject="value" value={row.freeBetPnl} /></td>
                       <td className="align-end"><FinancialReadValue state={selectedRangeReadState} subject="value" value={row.casinoPnl} /></td>
                       <td className="align-end"><FinancialReadValue state={selectedRangeReadState} subject="value" value={row.eachWayExtraPlacePnl} /></td>
+                      <td className="align-end"><FinancialReadValue state={selectedRangeReadState} subject="value" value={row.promotionalWins ?? 0} /></td>
                       <td className="align-end"><FinancialReadValue state={selectedRangeReadState} subject="value" value={row.totalPnl} /></td>
                       <td className="align-end">
                         {row.openRowCount > 0 ? (

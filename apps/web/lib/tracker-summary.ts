@@ -133,6 +133,16 @@ export type FtpPrizeSummaryRecord = {
   credit_date: string | null;
 };
 
+export type FtpPrizeReversalSummaryRecord = {
+  reversal_id: string;
+  prize_id: string;
+  profile_id: string;
+  bookmaker: string;
+  game_round: string;
+  amount: string;
+  reversal_date: string;
+};
+
 export type EachWayExtraPlaceSummaryRecord = {
   each_way_extra_place_id: string;
   placed_at: string;
@@ -167,6 +177,7 @@ export type TrackerSummaryDataset = {
   casinoOffers: CasinoSummaryRecord[];
   cashAdjustments: CashAdjustmentSummaryRecord[];
   ftpPrizes?: FtpPrizeSummaryRecord[];
+  ftpPrizeReversals?: FtpPrizeReversalSummaryRecord[];
   eachWayExtraPlaces?: EachWayExtraPlaceSummaryRecord[];
   balanceSnapshots?: BalanceSnapshotSummaryRecord[];
 };
@@ -272,6 +283,7 @@ export type BookmakerBreakdownRow = {
   freeBetPnl: number;
   casinoPnl: number;
   eachWayExtraPlacePnl: number;
+  promotionalWins?: number;
   totalPnl: number;
   openRowCount: number;
   sportsbookOpenRowCount: number;
@@ -549,6 +561,10 @@ export function buildFormalReportRecords(dataset: TrackerSummaryDataset): Formal
       add(row.prize_id, "ftp-prizes", row.game_round, row.credit_date,
         readSummaryMoney(row.amount), "promotionalWins");
     }
+  }
+  for (const row of dataset.ftpPrizeReversals ?? []) {
+    add(row.prize_id, "ftp-prizes", `${row.game_round} · clawback`, row.reversal_date,
+      -readSummaryMoney(row.amount), "promotionalWins");
   }
   return records;
 }
@@ -919,7 +935,11 @@ export function summarizeTrackerData(
     !!row.credit_date && !!row.amount &&
     dateWithinRange(parseDateInput(row.credit_date), resolvedDateRange)
   );
-  const promotionalWins = creditedPrizesInRange.reduce((total, row) => total + readSummaryMoney(row.amount), 0);
+  const reversedPrizesInRange = (dataset.ftpPrizeReversals ?? []).filter((row) =>
+    dateWithinRange(parseDateInput(row.reversal_date), resolvedDateRange)
+  );
+  const promotionalWins = creditedPrizesInRange.reduce((total, row) => total + readSummaryMoney(row.amount), 0)
+    - reversedPrizesInRange.reduce((total, row) => total + readSummaryMoney(row.amount), 0);
   const recentBalanceSnapshots = (dataset.balanceSnapshots ?? [])
     .filter((row) => dateWithinRange(parseDateInput(row.snapshot_at), resolvedDateRange))
     .sort((left, right) => right.snapshot_at.localeCompare(left.snapshot_at))
@@ -1253,7 +1273,8 @@ export function summarizeTrackerData(
     cashAdjustmentsInRange.map((row) => readSummaryMoney(row.signed_amount)),
   );
   const promotionalWinsAggregate = aggregateFinancialValues(
-    creditedPrizesInRange.map((row) => readSummaryMoney(row.amount)),
+    [...creditedPrizesInRange.map((row) => readSummaryMoney(row.amount)),
+      ...reversedPrizesInRange.map((row) => -readSummaryMoney(row.amount))],
   );
   const moduleBreakdown: ModuleBreakdownRow[] = [
     {
@@ -1294,7 +1315,7 @@ export function summarizeTrackerData(
     ...(dataset.ftpPrizes ? [{
       moduleKey: "promotional-wins" as const,
       label: "Promotional wins",
-      rowCount: creditedPrizesInRange.length,
+      rowCount: creditedPrizesInRange.length + reversedPrizesInRange.length,
       reportingValue: promotionalWins,
       reportingAggregate: promotionalWinsAggregate,
     }] : []),
@@ -1307,6 +1328,7 @@ export function summarizeTrackerData(
       freeBetPnl: 0,
       casinoPnl: 0,
       eachWayExtraPlacePnl: 0,
+      promotionalWins: 0,
       totalPnl: 0,
       openRowCount: 0,
       sportsbookOpenRowCount: 0,
@@ -1364,6 +1386,21 @@ export function summarizeTrackerData(
       next.openRowCount += 1;
       next.extraPlaceOpenRowCount += 1;
     }
+    bookmakerMap.set(row.bookmaker, next);
+  }
+
+  for (const row of creditedPrizesInRange) {
+    const next = bookmakerRow(row.bookmaker);
+    next.promotionalWins = (next.promotionalWins ?? 0) + readSummaryMoney(row.amount);
+    next.totalPnl = next.sportsbookPnl + next.freeBetPnl + next.casinoPnl +
+      next.eachWayExtraPlacePnl + next.promotionalWins;
+    bookmakerMap.set(row.bookmaker, next);
+  }
+  for (const row of reversedPrizesInRange) {
+    const next = bookmakerRow(row.bookmaker);
+    next.promotionalWins = (next.promotionalWins ?? 0) - readSummaryMoney(row.amount);
+    next.totalPnl = next.sportsbookPnl + next.freeBetPnl + next.casinoPnl +
+      next.eachWayExtraPlacePnl + next.promotionalWins;
     bookmakerMap.set(row.bookmaker, next);
   }
 

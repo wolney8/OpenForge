@@ -33,6 +33,7 @@ from openforge_api.free_bets import FreeBetPayload
 from openforge_api.profile_portable_export import (
     EXPORT_FORMAT_VERSION,
     FTP_EXPORT_FORMAT_VERSION,
+    FTP_REVERSAL_EXPORT_FORMAT_VERSION,
     LEGACY_EXPORT_FORMAT_VERSION,
     NULL_FIELDS_COLUMN,
     PORTABLE_PAYLOAD_SPECS,
@@ -149,6 +150,7 @@ PRIMARY_IDENTITIES: dict[str, tuple[str, str]] = {
     "Financial History": ("history_id", "financial_history"),
     "FTP Prizes": ("prize_id", "ftp_prize"),
     "FTP Prize Audit": ("audit_id", "ftp_prize_audit"),
+    "FTP Prize Reversals": ("reversal_id", "ftp_prize_reversal"),
 }
 
 FOREIGN_ID_FIELDS: dict[tuple[str, str], str] = {
@@ -166,6 +168,8 @@ FOREIGN_ID_FIELDS: dict[tuple[str, str], str] = {
     ("Opportunity Links", "sportsbook_bet_id"): "sportsbook_bet",
     ("FTP Prizes", "account_id"): "account",
     ("FTP Prize Audit", "prize_id"): "ftp_prize",
+    ("FTP Prize Reversals", "prize_id"): "ftp_prize",
+    ("FTP Prize Reversals", "account_id"): "account",
 }
 
 ENTITY_IDENTITY_DOMAINS = {
@@ -205,6 +209,7 @@ FINANCIAL_SHEETS = {
     "Extra Places",
     "Cash Adjustments",
     "FTP Prizes",
+    "FTP Prize Reversals",
     "Fee Periods",
     "Fee Revisions",
     "Fee Corrections",
@@ -393,15 +398,25 @@ def parse_profile_portable_export(content: bytes) -> ParsedPortableBackup:
     manifest_rows = _tabular_rows(sheets, "Manifest", ("field", "value", NULL_FIELDS_COLUMN))
     manifest_map = {row["field"]: row["value"] for row in manifest_rows}
     version = manifest_map.get("export_format_version")
-    if version not in {EXPORT_FORMAT_VERSION, FTP_EXPORT_FORMAT_VERSION, LEGACY_EXPORT_FORMAT_VERSION}:
+    if version not in {
+        EXPORT_FORMAT_VERSION, FTP_EXPORT_FORMAT_VERSION,
+        FTP_REVERSAL_EXPORT_FORMAT_VERSION, LEGACY_EXPORT_FORMAT_VERSION,
+    }:
         raise PortableRestoreError("Unsupported portable export format version")
-    if version == FTP_EXPORT_FORMAT_VERSION and not settings.ftp_prizes_isolated_enabled:
+    if (
+        version in {FTP_EXPORT_FORMAT_VERSION, FTP_REVERSAL_EXPORT_FORMAT_VERSION}
+        and not settings.ftp_prizes_isolated_enabled
+    ):
         raise PortableRestoreError("FTP prize restore is unavailable until its schema is activated")
     active_specs = tuple(
         spec for spec in PORTABLE_PAYLOAD_SPECS
         if (version != LEGACY_EXPORT_FORMAT_VERSION
             or spec.name not in {"Account Audit", "Capability History"})
-        and (version == FTP_EXPORT_FORMAT_VERSION or spec.name not in {"FTP Prizes", "FTP Prize Audit"})
+        and (
+            version in {FTP_EXPORT_FORMAT_VERSION, FTP_REVERSAL_EXPORT_FORMAT_VERSION}
+            or spec.name not in {"FTP Prizes", "FTP Prize Audit"}
+        )
+        and (version == FTP_REVERSAL_EXPORT_FORMAT_VERSION or spec.name != "FTP Prize Reversals")
     )
     expected_sheet_names = {
         "Manifest",
@@ -471,7 +486,10 @@ def parse_profile_portable_export(content: bytes) -> ParsedPortableBackup:
         if _logical_checksum(spec.name, columns, rows) != declared["logical_checksum"]:
             raise PortableRestoreError(f"{spec.name} checksum validation failed")
         parsed[spec.name] = tuple(_restore_row(spec, row) for row in rows)
-    for name in ("Account Audit", "Capability History", "FTP Prizes", "FTP Prize Audit"):
+    for name in (
+        "Account Audit", "Capability History", "FTP Prizes",
+        "FTP Prize Audit", "FTP Prize Reversals",
+    ):
         parsed.setdefault(name, ())
 
     aggregate_payload = [
@@ -708,6 +726,31 @@ def _validate_domain_rows(parsed: ParsedPortableBackup) -> None:
     for row in parsed.sheets["FTP Prize Audit"]:
         if str(row.get("prize_id") or "") not in prize_ids:
             raise PortableRestoreError("FTP prize audit identity is missing")
+    reversed_ids: set[str] = set()
+    for row in parsed.sheets["FTP Prize Reversals"]:
+        prize_id = str(row.get("prize_id") or "")
+        if prize_id not in prize_ids or prize_id in reversed_ids:
+            raise PortableRestoreError("FTP prize reversal identity is invalid or duplicated")
+        reversed_ids.add(prize_id)
+        prize = next(
+            item for item in parsed.sheets["FTP Prizes"]
+            if str(item["prize_id"]) == prize_id
+        )
+        try:
+            amount = Decimal(str(row["amount"]))
+            date.fromisoformat(str(row["reversal_date"]))
+            if (
+                not amount.is_finite() or amount <= 0
+                or str(row["amount"]) != str(prize["amount"])
+                or str(row["account_id"]) != str(prize["account_id"])
+                or str(row["reversal_date"]) < str(prize["credit_date"])
+                or str(row["evidence_type"]) not in {"statement", "external_transaction"}
+                or not str(row["evidence_reference"]).strip()
+                or not str(row["reason"]).strip()
+            ):
+                raise ValueError("invalid reversal")
+        except (ValueError, TypeError, ArithmeticError) as error:
+            raise PortableRestoreError("FTP prize reversal evidence is invalid") from error
     for row in parsed.sheets["Capability History"]:
         if str(row["account_id"]) not in account_ids:
             raise PortableRestoreError("Capability history Account identity is missing")
@@ -1050,6 +1093,7 @@ def _new_runtime_id(domain: str) -> str:
         "financial_history": "financial-history",
         "ftp_prize": "ftp-prize",
         "ftp_prize_audit": "ftp-prize-audit",
+        "ftp_prize_reversal": "ftp-prize-reversal",
         "ftp_operation": "ftp-operation",
     }[domain]
     return f"{prefix}-{uuid4().hex}"
@@ -1080,7 +1124,7 @@ def _identity_maps(
             maps[domain][portable_id] = runtime_id
             records.append((domain, portable_id, runtime_id))
     maps["ftp_operation"] = {}
-    for row in parsed.sheets["FTP Prize Audit"]:
+    for row in (*parsed.sheets["FTP Prize Audit"], *parsed.sheets["FTP Prize Reversals"]):
         operation_id = str(row.get("operation_id") or "")
         if not operation_id or operation_id in maps["ftp_operation"]:
             raise PortableRestoreError("FTP Prize Audit operation identity is missing or duplicated")
@@ -1127,8 +1171,9 @@ def _resolved_rows(
                 if sheet_name != spec.name or not row.get(field):
                     continue
                 row[field] = identity_maps.get(domain, {}).get(str(row[field]), row[field])
-            if spec.name == "FTP Prize Audit":
+            if spec.name in {"FTP Prize Audit", "FTP Prize Reversals"}:
                 row["operation_id"] = identity_maps["ftp_operation"][str(source["operation_id"])]
+            if spec.name == "FTP Prize Audit":
                 for json_field in ("before_json", "after_json"):
                     if not row.get(json_field):
                         continue
@@ -1496,8 +1541,9 @@ def _normalized_projection(
             for (sheet_name, field), domain in FOREIGN_ID_FIELDS.items():
                 if sheet_name == spec.name and row.get(field):
                     row[field] = inverse.get(domain, {}).get(str(row[field]), row[field])
-            if spec.name == "FTP Prize Audit":
+            if spec.name in {"FTP Prize Audit", "FTP Prize Reversals"}:
                 row["operation_id"] = inverse.get("ftp_operation", {}).get(str(row["operation_id"]), row["operation_id"])
+            if spec.name == "FTP Prize Audit":
                 for json_field in ("before_json", "after_json"):
                     if not row.get(json_field):
                         continue

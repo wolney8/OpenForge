@@ -457,7 +457,7 @@ def main() -> int:
             from openforge_api.ftp_prize_migration import apply_to_disposable_database
 
             result = apply_to_disposable_database(settings.database_path)
-            if result != {"installed": True, "prizes": 0, "audit": 0}:
+            if result != {"installed": True, "prizes": 0, "audit": 0, "reversals": 0}:
                 raise RuntimeError("Disposable FTP prize migration did not produce the expected empty schema")
 
         class Bootstrap(BaseHTTPRequestHandler):

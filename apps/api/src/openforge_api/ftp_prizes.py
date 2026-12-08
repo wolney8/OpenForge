@@ -91,6 +91,61 @@ class CorrectPrize(BaseModel):
         return _money(value)
 
 
+class CorrectCreditedPrize(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    operation_id: UUID
+    expected_revision: int = Field(ge=2)
+    reason: str = Field(min_length=3, max_length=500)
+    prize_type: PrizeType
+    amount: str
+    credit_date: date
+
+    @field_validator("amount")
+    @classmethod
+    def valid_amount(cls, value: str) -> str:
+        parsed = _money(value)
+        if parsed is None:
+            raise ValueError("Corrected amount must be recorded")
+        return parsed
+
+    @field_validator("reason")
+    @classmethod
+    def valid_reason(cls, value: str) -> str:
+        if len(value.strip()) < 3:
+            raise ValueError("Enter a reason for the correction")
+        return value.strip()
+
+
+class ReverseCredit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    operation_id: UUID
+    expected_revision: int = Field(ge=2)
+    amount: str
+    reversal_date: date
+    account_id: str = Field(min_length=1, max_length=100)
+    evidence_type: Literal["external_transaction", "statement"]
+    evidence_reference: str = Field(min_length=1, max_length=240)
+    reason: str = Field(min_length=3, max_length=500)
+    checked_external_evidence: Literal[True]
+
+    @field_validator("amount")
+    @classmethod
+    def valid_amount(cls, value: str) -> str:
+        parsed = _money(value)
+        if parsed is None:
+            raise ValueError("Clawback amount must be recorded")
+        return parsed
+
+    @field_validator("reason", "evidence_reference")
+    @classmethod
+    def valid_evidence_text(cls, value: str) -> str:
+        if len(value.strip()) < 3:
+            raise ValueError("Enter the external reference and reason")
+        return value.strip()
+
+
 def _actor(request: Request) -> str:
     session = require_request_session(request)
     if session.role != "fund_manager":
@@ -133,6 +188,11 @@ def _retry(connection: Any, operation_id: UUID, payload_hash: str) -> dict[str, 
         (str(operation_id),),
     ).fetchone()
     if row is None:
+        if connection.execute(
+            "SELECT 1 FROM ftp_prize_reversals WHERE operation_id=?",
+            (str(operation_id),),
+        ).fetchone():
+            raise HTTPException(409, "Operation identity already belongs to a clawback")
         return None
     if row["payload_hash"] != payload_hash:
         raise HTTPException(409, "Operation identity was reused with different details")
@@ -196,6 +256,24 @@ def list_profile_prizes(connection: Any, profile_id: str) -> list[dict[str, Any]
             (profile_id,),
         ).fetchall()
     ]
+
+
+def list_profile_prize_reversals(connection: Any, profile_id: str) -> list[dict[str, Any]]:
+    return [dict(row) for row in connection.execute(
+        "SELECT r.*,p.bookmaker,p.game_round FROM ftp_prize_reversals r "
+        "JOIN ftp_prizes p ON p.prize_id=r.prize_id AND p.profile_id=r.profile_id "
+        "WHERE r.profile_id=? ORDER BY r.reversal_date DESC,r.reversal_id DESC",
+        (profile_id,),
+    ).fetchall()]
+
+
+@router.get("/{prize_id}/reversals")
+def prize_reversals(profile_id: str, prize_id: str, request: Request) -> list[dict[str, Any]]:
+    _actor(request)
+    with connect_read_only() as connection:
+        _prize(connection, profile_id, prize_id)
+        return [row for row in list_profile_prize_reversals(connection, profile_id)
+                if row["prize_id"] == prize_id]
 
 
 @router.get("/{prize_id}")
@@ -399,3 +477,112 @@ def correct_prize(
             now=now,
         )
         return after
+
+
+@router.post("/{prize_id}/correct-credited")
+def correct_credited_prize(
+    profile_id: str, prize_id: str, payload: CorrectCreditedPrize, request: Request
+) -> dict[str, Any]:
+    """Correct mistaken original evidence; retain the prior snapshot in audit."""
+    actor = _actor(request)
+    digest = _payload_hash(payload, "correct_credited", profile_id, prize_id)
+    now = datetime.now(UTC).isoformat(timespec="microseconds")
+    with connect() as connection:
+        _begin(connection)
+        before = _prize(connection, profile_id, prize_id)
+        retry = _retry(connection, payload.operation_id, digest)
+        if retry is not None:
+            return retry
+        if before["revision"] != payload.expected_revision:
+            raise HTTPException(409, "Prize changed. Refresh and review before retrying.")
+        if before["credit_status"] != "credited":
+            raise HTTPException(409, "Only credited evidence uses this correction path")
+        reversal = connection.execute(
+            "SELECT 1 FROM ftp_prize_reversals WHERE prize_id=?", (prize_id,)
+        ).fetchone()
+        if reversal is not None:
+            raise HTTPException(409, "A reversed credit needs separate review before correction")
+        cash = payload.prize_type == "withdrawable_cash"
+        updated = connection.execute(
+            "UPDATE ftp_prizes SET prize_type=?,amount=?,credit_status=?,credit_date=?,"
+            "account_id=?,credit_evidence_type=?,credit_reference=?,revision=revision+1,"
+            "updated_at=? "
+            "WHERE profile_id=? AND prize_id=? AND revision=?",
+            (
+                payload.prize_type, payload.amount,
+                "credited" if cash else "unverified",
+                payload.credit_date.isoformat() if cash else None,
+                before["account_id"] if cash else None,
+                before["credit_evidence_type"] if cash else None,
+                before["credit_reference"] if cash else "",
+                now, profile_id, prize_id, payload.expected_revision,
+            ),
+        )
+        if updated.rowcount != 1:
+            raise HTTPException(409, "Prize changed. Refresh and review before retrying.")
+        after = _prize(connection, profile_id, prize_id)
+        _audit(connection, profile_id=profile_id, prize_id=prize_id,
+               operation_id=payload.operation_id, payload_hash=digest,
+               operation="correct", reason=payload.reason.strip(), before=before,
+               after=after, actor=actor, now=now)
+        return after
+
+
+@router.post("/{prize_id}/reverse-credit", status_code=201)
+def reverse_credit(
+    profile_id: str, prize_id: str, payload: ReverseCredit, request: Request
+) -> dict[str, Any]:
+    """Record an actual full cash clawback in its own verified period."""
+    actor = _actor(request)
+    digest = _payload_hash(payload, "reverse_credit", profile_id, prize_id)
+    now = datetime.now(UTC).isoformat(timespec="microseconds")
+    with connect() as connection:
+        _begin(connection)
+        before = _prize(connection, profile_id, prize_id)
+        prior = connection.execute(
+            "SELECT * FROM ftp_prize_reversals WHERE operation_id=?", (str(payload.operation_id),)
+        ).fetchone()
+        if prior is not None:
+            if prior["payload_hash"] != digest or prior["profile_id"] != profile_id:
+                raise HTTPException(409, "Operation identity was reused with different details")
+            return dict(prior)
+        if connection.execute(
+            "SELECT 1 FROM ftp_prize_audit WHERE operation_id=?",
+            (str(payload.operation_id),),
+        ).fetchone():
+            raise HTTPException(409, "Operation identity already belongs to prize history")
+        if before["revision"] != payload.expected_revision:
+            raise HTTPException(409, "Prize changed. Refresh and review before retrying.")
+        if before["credit_status"] != "credited" or before["prize_type"] != "withdrawable_cash":
+            raise HTTPException(409, "Only verified credited cash can be reversed")
+        if connection.execute(
+            "SELECT 1 FROM ftp_prize_reversals WHERE prize_id=?", (prize_id,)
+        ).fetchone():
+            raise HTTPException(409, "This credited prize already has a clawback")
+        if payload.amount != before["amount"]:
+            raise HTTPException(422, "This workflow records the full verified clawback amount")
+        if payload.account_id != before["account_id"]:
+            raise HTTPException(422, "Clawback Account must match the credited Account")
+        if payload.reversal_date.isoformat() < str(before["credit_date"]):
+            raise HTTPException(422, "Verified reversal date cannot precede the credit")
+        updated = connection.execute(
+            "UPDATE ftp_prizes SET revision=revision+1,updated_at=? "
+            "WHERE profile_id=? AND prize_id=? AND revision=?",
+            (now, profile_id, prize_id, payload.expected_revision),
+        )
+        if updated.rowcount != 1:
+            raise HTTPException(409, "Prize changed. Refresh and review before retrying.")
+        reversal_id = str(uuid4())
+        connection.execute(
+            "INSERT INTO ftp_prize_reversals "
+            "(reversal_id,prize_id,profile_id,operation_id,payload_hash,amount,reversal_date,"
+            "account_id,evidence_type,evidence_reference,reason,actor,recorded_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (reversal_id, prize_id, profile_id, str(payload.operation_id), digest,
+             payload.amount, payload.reversal_date.isoformat(), payload.account_id,
+             payload.evidence_type, payload.evidence_reference.strip(), payload.reason.strip(),
+             actor, now),
+        )
+        return dict(connection.execute(
+            "SELECT * FROM ftp_prize_reversals WHERE reversal_id=?", (reversal_id,)
+        ).fetchone())

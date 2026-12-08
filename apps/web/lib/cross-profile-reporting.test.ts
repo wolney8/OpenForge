@@ -136,6 +136,8 @@ describe("aggregateCrossProfileReporting", () => {
       },
       weeklyReports: [{ ...weekly, promotionalWins: 45, totalPnl: weekly.totalPnl + 45,
         retainedProfit: weekly.retainedProfit + 45 }],
+      bookmakerBreakdown: source.summary.bookmakerBreakdown.map((row, index) => index === 0
+        ? { ...row, promotionalWins: 45, totalPnl: row.totalPnl + 45 } : row),
     };
     const result = aggregateCrossProfileReporting([{ ...source, summary }, inputs[1]!]);
     expect(result.totals.promotionalWins).toBe(45);
@@ -144,6 +146,7 @@ describe("aggregateCrossProfileReporting", () => {
     expect(result.weeklyReports.find(row => row.periodKey === weekly.periodKey)?.totalPnl).toBe(
       aggregateCrossProfileReporting(inputs).weeklyReports.find(row => row.periodKey === weekly.periodKey)!.totalPnl + 45,
     );
+    expect(result.bookmakerBreakdown.find(row => row.bookmaker === source.summary.bookmakerBreakdown[0]?.bookmaker)?.promotionalWins).toBe(45);
   });
   it("keeps profile rows while summing contract-backed selected-range outputs", () => {
     const result = aggregateCrossProfileReporting(inputs);
