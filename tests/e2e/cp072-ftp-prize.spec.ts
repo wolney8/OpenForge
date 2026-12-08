@@ -115,7 +115,7 @@ test("two-period credit, factual correction and later verified clawback reconcil
   await correction.getByLabel("Corrected amount").fill("40.001");
   await correction.getByLabel("Reason for correction").fill("Fictional source statement showed forty, not forty-five");
   await correction.getByRole("button", { name: "Save factual correction" }).click();
-  await expect(page.getByRole("alert")).toContainText("at most two decimal places");
+  await expect(page.locator('p[role="alert"]')).toContainText("at most two decimal places");
   await expect(correction.getByLabel("Corrected amount")).toHaveValue("40.001");
   await correction.getByLabel("Corrected amount").fill("40.00");
   await correction.getByRole("button", { name: "Save factual correction" }).click();
@@ -147,7 +147,10 @@ test("two-period credit, factual correction and later verified clawback reconcil
   const bookmakerTable = page.getByRole("heading", { name: "Bookmaker P&L" }).locator("..").locator("table");
   await expect(bookmakerTable.locator("th", { hasText: "Promotional wins" })).toBeVisible();
   const bookmakerCells = bookmakerTable.locator("tbody tr").filter({ hasText: "Bookmaker A" }).first().locator("td");
-  await expect(bookmakerCells.nth(1)).toHaveText(await bookmakerCells.nth(2).innerText());
+  await expect(bookmakerCells.nth(1).locator(".financial-value")).toHaveAttribute(
+    "aria-label",
+    await bookmakerCells.nth(2).locator(".financial-value").getAttribute("aria-label") ?? "",
+  );
   for (const [width, theme] of [[1440, "light"], [390, "dark"]] as const) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     await page.evaluate(value => document.documentElement.setAttribute("data-theme", value), theme);
